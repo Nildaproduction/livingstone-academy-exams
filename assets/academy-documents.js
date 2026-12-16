@@ -3,7 +3,7 @@
 const LA_TITLES=['Certificate of Achievement','Academic Transcript','Corrected Examination','English Progress Report Card'];
 const LA_FILES=['Certificate','Academic_Transcript','Corrected_Examination','English_Progress_Report_Card'];
 const LA_LOGO='assets/livingstone-monogram.png';
-const LA_COLORS={navy:[8,46,63],deep:[13,62,76],gold:[181,145,63],cream:[250,247,238],muted:[82,101,110],line:[222,220,207],white:[255,255,255],green:[34,100,81],red:[151,65,52]};
+const LA_COLORS={navy:[10,35,66],deep:[24,57,79],gold:[199,162,71],cream:[248,243,230],muted:[82,101,110],line:[222,220,207],white:[255,255,255],green:[34,100,81],red:[151,65,52]};
 function downloads(){return '<div class="document-panel"><h3>Academic documents</h3><p>Download your PDF files directly. Unreleased results are marked as draft.</p><div class="doc-grid">'+LA_TITLES.map((t,i)=>'<button class="pdf-download" onclick="downloadPDF('+i+',this)">'+t+' <span>PDF ↓</span></button>').join('')+'</div></div>'}
 function laDate(value){return value?new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'Europe/Paris'}).format(new Date(value)):'Pending'}
 function laGroups(questions,marks){let s={};questions.forEach((v,i)=>{const a=s[v[0]]||(s[v[0]]={earned:0,max:0});a.earned+=Number(marks[i]??0);a.max+=Number(v[1])});return Object.entries(s).map(([name,v])=>({name,...v,pct:v.earned/v.max*100}))}
@@ -113,7 +113,7 @@ async function laBrandedPDF({title,subtitle='',student='',level='',filename='Liv
   f(9);d.text([student?subtitle:'',level?'Niveau / Level: '+level:''].filter(Boolean).join('  |  '),19,y+19);y+=31;
  }
  for(const b of blocks){
-  if(b.heading){ensure(23);d.setFillColor(...C.cream);d.roundedRect(15,y-5,180,10,1.5,1.5,'F');d.setTextColor(...C.navy);f(13,'times','bold');d.text(d.splitTextToSize(b.heading,172),19,y+1);y+=11;}
+  if(b.heading){f(13,'times','bold');const heading=d.splitTextToSize(b.heading,172);const h=heading.length*5+5;ensure(h+12);d.setFillColor(...C.cream);d.roundedRect(15,y-5,180,h,1.5,1.5,'F');d.setTextColor(...C.navy);f(13,'times','bold');d.text(heading,19,y+1);y+=h+1;}
   for(const line of b.lines||[]){if(typeof line==='string')body(line);else body(line.text,line)}
   if(b.answerLines){for(let i=0;i<b.answerLines;i++){ensure(9);d.setDrawColor(...C.line);d.line(15,y+3,195,y+3);y+=9}}
   y+=3;
