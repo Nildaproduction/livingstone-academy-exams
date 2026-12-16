@@ -39,11 +39,11 @@ function buildAcademyPDF(kind,x,questions,expected,logo){
   const areaText=groups.map(g=>labels[g.name]||g.name).join('  •  ');f(10,'helvetica');let areas=doc.splitTextToSize(areaText,245);if(areas.length>3){f(8,'helvetica');areas=doc.splitTextToSize(areaText,245)}if(areas.length>3){areas=areas.slice(0,2).concat('Additional assessed areas: see academic transcript.')}doc.text(areas,W/2,159,{align:'center'});
   if(draft){ink(C.red);centered('DRAFT — NOT APPROVED',10.5,8,'helvetica','bold')}
   ink(C.navy);f(12,'times','italic');txt(teacher,67,181,{align:'center'});f(10);txt(date,W-67,181,{align:'center'});stroke(C.gold);doc.line(31,184,103,184);doc.line(W-103,184,W-31,184);f(8);txt('Founder & English Teacher',67,189,{align:'center'});txt('Assessment date',W-67,189,{align:'center'});
-  ink(C.muted);centered('Internal academy assessment — not an accredited CEFR qualification',195,7.5);centered('Certificate ID: '+ref,200,7);
+  ink(C.muted);centered('Internal academy assessment — not an accredited CEFR qualification',195,7.5);centered('Certificate ID: '+ref+'  |  hellolivingstoneacademy@gmail.com',200,7);
   return doc;
  }
  function header(continuation=false){
-  fill(C.navy);doc.rect(0,0,W,34,'F');fill(C.gold);doc.rect(0,34,W,1.2,'F');seal(13,5,24);ink(C.white);f(12,'helvetica','bold');txt('LIVINGSTONE ACADEMY',43,12);f(8);txt('ENGLISH LANGUAGE PROGRAMME  /  2026',43,18);f(18,'times','normal');txt(LA_TITLES[kind],43,28);
+  fill(C.navy);doc.rect(0,0,W,34,'F');fill(C.gold);doc.rect(0,34,W,1.2,'F');seal(13,5,24);ink(C.white);f(12,'helvetica','bold');txt('LIVINGSTONE ACADEMY',43,12);f(8);txt('hellolivingstoneacademy@gmail.com',43,18);f(18,'times','normal');txt(LA_TITLES[kind],43,28);
   if(draft){ink(C.red);f(9,'helvetica','bold');txt('DRAFT — NOT APPROVED',W-14,40,{align:'right'})}
   y=continuation?47:45;if(continuation){ink(C.muted);f(9);txt(name+'  |  '+date,15,43)}
  }
@@ -104,7 +104,7 @@ async function laBrandedPDF({title,subtitle='',student='',level='',filename='Liv
   d.setFillColor(...C.navy);d.rect(0,0,W,37,'F');d.setFillColor(...C.gold);d.rect(0,37,W,1.2,'F');
   d.addImage(logo,'PNG',14,5,27,27,'LA-SEAL','FAST');
   d.setTextColor(...C.white);f(13,'times','bold');d.text('LIVINGSTONE ACADEMY',47,13);
-  f(8);d.text('LEARN  •  GROW  •  ACHIEVE',47,19);
+  f(8);d.text('hellolivingstoneacademy@gmail.com',47,19);
   f(17,'times','normal');const tl=d.splitTextToSize(title,148);d.text(tl,47,28);
   y=47;
  }
