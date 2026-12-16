@@ -104,7 +104,7 @@ async function laBrandedPDF({title,subtitle='',student='',level='',filename='Liv
   d.setFillColor(...C.navy);d.rect(0,0,W,37,'F');d.setFillColor(...C.gold);d.rect(0,37,W,1.2,'F');
   d.addImage(logo,'PNG',14,5,27,27,'LA-SEAL','FAST');
   d.setTextColor(...C.white);f(13,'times','bold');d.text('LIVINGSTONE ACADEMY',47,13);
-  f(8);d.text('Office of Administration  |  hellolivingstoneacademy@gmail.com',47,19);
+  f(8);d.text('Office of Administration  |  livingstonmwaki12@gmail.com',47,19);
   d.setTextColor(...C.gold);d.text('Learn · Grow · Achieve',47,24);
   f(17,'times','normal');const tl=d.splitTextToSize(title,148);d.text(tl,47,28);
   y=47;

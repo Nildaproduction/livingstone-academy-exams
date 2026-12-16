@@ -1,4 +1,4 @@
-import { authorizedRequest, corsHeaders, decryptSecret, encryptSecret, getAdminClient, GMAIL_SCOPES, GOOGLE_AUTH_URL, GOOGLE_TOKEN_URL, isAuthorizedStaff, json, OFFICIAL_EMAIL } from "../_shared/gmail.ts";
+import { allowedGmailAccount, authorizedRequest, corsHeaders, encryptSecret, getAdminClient, GMAIL_SCOPES, GOOGLE_AUTH_URL, GOOGLE_TOKEN_URL, isAuthorizedStaff, json, OFFICIAL_EMAIL } from "../_shared/gmail.ts";
 
 Deno.serve(async (req) => {
   const origin = req.headers.get("origin") || "";
@@ -41,12 +41,12 @@ Deno.serve(async (req) => {
       });
       if (!profileResponse.ok) throw new Error("Could not verify the Gmail account.");
       const profile = await profileResponse.json();
-      if (String(profile.email || "").toLowerCase() !== OFFICIAL_EMAIL) throw new Error("Only the official Academy Gmail account may be connected.");
+      if (!allowedGmailAccount(profile.email)) throw new Error("Only an authorized Livingstone Academy Gmail account may be connected.");
 
       const expiresAt = new Date(Date.now() + Number(tokens.expires_in || 3600) * 1000).toISOString();
       const { error: credentialError } = await admin.from("la_gmail_credentials").upsert({
         user_id: stateRow.user_id,
-        gmail_email: OFFICIAL_EMAIL,
+        gmail_email: String(profile.email).toLowerCase(),
         encrypted_refresh_token: await encryptSecret(tokens.refresh_token),
         encrypted_access_token: await encryptSecret(tokens.access_token),
         access_token_expires_at: expiresAt,
@@ -89,7 +89,7 @@ Deno.serve(async (req) => {
       access_type: "offline",
       prompt: "consent",
       include_granted_scopes: "true",
-      login_hint: OFFICIAL_EMAIL,
+      login_hint: Deno.env.get("GMAIL_SENDER_EMAIL") || OFFICIAL_EMAIL,
       state,
       scope: GMAIL_SCOPES.join(" "),
     });

@@ -6,6 +6,14 @@ export const GMAIL_SCOPES = [
   "https://www.googleapis.com/auth/gmail.readonly",
 ];
 export const OFFICIAL_EMAIL = "hellolivingstoneacademy@gmail.com";
+export const ALLOWED_GMAIL_ACCOUNTS = [
+  "hellolivingstoneacademy@gmail.com",
+  "livingstonmwaki12@gmail.com",
+  (Deno.env.get("GMAIL_SENDER_EMAIL") || "").toLowerCase(),
+].filter((email, index, all) => email && all.indexOf(email) === index);
+export function allowedGmailAccount(email: string) {
+  return ALLOWED_GMAIL_ACCOUNTS.includes(String(email || "").toLowerCase());
+}
 export const ALLOWED_ORIGIN = "https://nildaproduction.github.io";
 
 export function corsHeaders(origin = "") {
@@ -32,7 +40,7 @@ export async function authorizedRequest(req: Request) {
 }
 
 export async function isAuthorizedStaff(supabaseAdmin: any, user: any) {
-  if (String(user.email || "").toLowerCase() === OFFICIAL_EMAIL) return true;
+  if (["hellolivingstoneacademy@gmail.com", "livingstonmwaki12@gmail.com"].includes(String(user.email || "").toLowerCase())) return true;
   const { data, error } = await supabaseAdmin
     .from("la_user_roles")
     .select("role")
@@ -93,7 +101,7 @@ export async function getValidGmailAccessToken(admin: any, userId: string) {
     .maybeSingle();
   if (error) throw error;
   if (!credential || credential.status !== "connected") throw new Error("Gmail is not connected. Reconnect the official account.");
-  if (credential.gmail_email.toLowerCase() !== OFFICIAL_EMAIL) throw new Error("The wrong Gmail account is connected.");
+  if (!allowedGmailAccount(credential.gmail_email)) throw new Error("This Gmail account is not authorized.");
 
   let accessToken = credential.encrypted_access_token ? await decryptSecret(credential.encrypted_access_token) : "";
   const expiry = credential.access_token_expires_at ? Date.parse(credential.access_token_expires_at) : 0;
