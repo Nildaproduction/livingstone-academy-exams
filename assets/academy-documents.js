@@ -96,7 +96,7 @@ async function downloadPDF(kind,button){if(button)button.disabled=true;try{const
 /* Brand standard: every new academy PDF uses the approved seal, navy/gold/ivory
    palette, Times headings, Helvetica body, and a running branded footer.
    Use this generator for learning materials, question papers and marking sheets. */
-async function laBrandedPDF({title,subtitle='',student='',level='',filename='Livingstone_Academy_Document',blocks=[]}){
+async function laBrandedPDF({title,subtitle='',student='',level='',filename='Livingstone_Academy_Document',blocks=[],save=true}){
  const logo=await laLogo(),d=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),C=LA_COLORS,W=210,H=297;let y=0;
  d.setProperties({title,author:'Livingstone Academy',subject:subtitle||title});
  const f=(size,font='helvetica',style='normal')=>{d.setFont(font,style);d.setFontSize(size)};
@@ -129,7 +129,7 @@ async function laBrandedPDF({title,subtitle='',student='',level='',filename='Liv
   y+=3;
  }
  const pages=d.getNumberOfPages();for(let i=1;i<=pages;i++){d.setPage(i);d.setDrawColor(...C.gold);d.setLineWidth(.4);d.line(15,283,195,283);d.setTextColor(...C.muted);f(8);d.text('LIVINGSTONE ACADEMY  •  ENGLISH LANGUAGE PROGRAMME',15,288);d.text(i+' / '+pages,195,288,{align:'right'})}
- d.save(filename.replace(/[^a-zA-Z0-9_-]/g,'_')+'.pdf');return d;
+ if(save)d.save(filename.replace(/[^a-zA-Z0-9_-]/g,'_')+'.pdf');return d;
 }
 async function laMarkingSheetPDF(){
  try{const x=pdfRecord||r;if(!x)throw Error('No assessment selected.');let blocks=qs.map((q,i)=>({heading:(i+1)+'. '+q[0]+' — '+q[1]+' pts',lines:[q[2],'Student answer: '+(x.answers?.[i]||'Not answered'),'Expected answer: '+(pdfExpected?.[i]?.expected||x.expected?.[i]?.expected||'Not available'),'Mark: '+(document.getElementById('m'+i)?.value??x.marks?.[i]??'Pending')+' / '+q[1]]}));await laBrandedPDF({title:'Marking Sheet',subtitle:x.title||'English Progress Assessment',student:x.student_name||x.name,level:x.level,filename:'Livingstone_Academy_Marking_Sheet',blocks})}catch(e){err(e)}
