@@ -10,7 +10,7 @@ function laGroups(questions,marks){let s={};questions.forEach((v,i)=>{const a=s[
 async function laLogo(){const img=new Image();img.src=LA_LOGO;await img.decode();const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;canvas.getContext('2d').drawImage(img,0,0);return canvas.toDataURL('image/png')}
 function laFeedback(groups){const strongest=groups.filter(g=>g.pct>=90).map(g=>g.name), priorities=[...groups].sort((a,b)=>a.pct-b.pct).slice(0,2).map(g=>g.name);return (strongest.length?'Strong results in '+strongest.join(', ')+'. ':'')+'Revision priorities: '+priorities.join(', ')+'. Continue short reading, speaking, listening and writing exercises regularly.'}
 function buildAcademyPDF(kind,x,questions,expected,logo){
- const C={...LA_COLORS,...(kind===2?{navy:[24,54,75],deep:[32,73,96],cream:[241,245,248],line:[215,226,232]}:kind===3?{navy:[18,69,70],deep:[24,91,83],cream:[239,247,241],line:[207,224,215]}:{})},marks=x.marks||{},name=x.student_name||x.name||'Student',draft=!x.released,profile=x.learning_profile||{},score=Object.values(marks).reduce((a,b)=>a+Number(b),0),maximum=questions.reduce((a,v)=>a+Number(v[1]),0),groups=laGroups(questions,marks),date=laDate(x.submitted_at),ref=String(x.id||'Pending'),teacher='Livingstone Mwakisha',notes=profile.feedback||laFeedback(groups),doc=new window.jspdf.jsPDF({orientation:kind===0?'landscape':'portrait',unit:'mm',format:'a4'});
+ const C=LA_COLORS,marks=x.marks||{},name=x.student_name||x.name||'Student',draft=!x.released,profile=x.learning_profile||{},score=Object.values(marks).reduce((a,b)=>a+Number(b),0),maximum=questions.reduce((a,v)=>a+Number(v[1]),0),groups=laGroups(questions,marks),date=laDate(x.submitted_at),ref=String(x.id||'Pending'),teacher='Livingstone Mwakisha',notes=profile.feedback||laFeedback(groups),doc=new window.jspdf.jsPDF({orientation:kind===0?'landscape':'portrait',unit:'mm',format:'a4'});
  doc.setProperties({title:LA_TITLES[kind]+' | '+name,author:'Livingstone Academy',subject:x.title||'English Progress Assessment 2026'});
  const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight();let y=0;
  const fill=c=>doc.setFillColor(...c),ink=c=>doc.setTextColor(...c),stroke=c=>doc.setDrawColor(...c),f=(size,font='helvetica',style='normal')=>{doc.setFont(font,style);doc.setFontSize(size)};
@@ -82,3 +82,45 @@ function buildAcademyPDF(kind,x,questions,expected,logo){
  return doc;
 }
 async function downloadPDF(kind,button){if(button)button.disabled=true;try{const x=pdfRecord||r;if(!x)throw Error('No assessment selected.');const expected=Object.keys(pdfExpected||{}).length?pdfExpected:x.expected||[];const doc=buildAcademyPDF(kind,x,qs,expected,await laLogo());const name=(x.student_name||x.name||'Student').replace(/[^a-z0-9]+/gi,'_');doc.save(name+'_'+LA_FILES[kind]+(x.released?'':'_DRAFT')+'.pdf')}catch(e){err(e)}finally{if(button)button.disabled=false}}
+
+/* Brand standard: every new academy PDF uses the approved seal, navy/gold/ivory
+   palette, Times headings, Helvetica body, and a running branded footer.
+   Use this generator for learning materials, question papers and marking sheets. */
+async function laBrandedPDF({title,subtitle='',student='',level='',filename='Livingstone_Academy_Document',blocks=[]}){
+ const logo=await laLogo(),d=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),C=LA_COLORS,W=210,H=297;let y=0;
+ d.setProperties({title,author:'Livingstone Academy',subject:subtitle||title});
+ const f=(size,font='helvetica',style='normal')=>{d.setFont(font,style);d.setFontSize(size)};
+ function header(){
+  d.setFillColor(...C.navy);d.rect(0,0,W,37,'F');d.setFillColor(...C.gold);d.rect(0,37,W,1.2,'F');
+  d.addImage(logo,'PNG',14,5,27,27,'LA-SEAL','FAST');
+  d.setTextColor(...C.white);f(13,'times','bold');d.text('LIVINGSTONE ACADEMY',47,13);
+  f(8);d.text('LEARN  •  GROW  •  ACHIEVE',47,19);
+  f(17,'times','normal');const tl=d.splitTextToSize(title,148);d.text(tl,47,28);
+  y=47;
+ }
+ function page(){d.addPage();header()}
+ function ensure(h){if(y+h>275)page()}
+ function body(text,{size=11,bold=false,color=C.navy,indent=0,after=3}={}){
+  if(!text)return;f(size,'helvetica',bold?'bold':'normal');
+  const lines=d.splitTextToSize(String(text),180-indent);
+  for(const line of lines){ensure(5.6);d.setTextColor(...color);f(size,'helvetica',bold?'bold':'normal');d.text(line,15+indent,y);y+=5.6}
+  y+=after;
+ }
+ header();
+ if(student||level||subtitle){
+  d.setFillColor(...C.cream);d.roundedRect(15,y,180,23,2,2,'F');d.setTextColor(...C.muted);f(8,'helvetica','bold');d.text('ACADEMIC DOCUMENT',19,y+5);
+  d.setTextColor(...C.navy);f(12,'times','bold');d.text(d.splitTextToSize(student||subtitle||'English language programme',170),19,y+12);
+  f(9);d.text([student?subtitle:'',level?'Niveau / Level: '+level:''].filter(Boolean).join('  |  '),19,y+19);y+=31;
+ }
+ for(const b of blocks){
+  if(b.heading){ensure(23);d.setFillColor(...C.cream);d.roundedRect(15,y-5,180,10,1.5,1.5,'F');d.setTextColor(...C.navy);f(13,'times','bold');d.text(d.splitTextToSize(b.heading,172),19,y+1);y+=11;}
+  for(const line of b.lines||[]){if(typeof line==='string')body(line);else body(line.text,line)}
+  if(b.answerLines){for(let i=0;i<b.answerLines;i++){ensure(9);d.setDrawColor(...C.line);d.line(15,y+3,195,y+3);y+=9}}
+  y+=3;
+ }
+ const pages=d.getNumberOfPages();for(let i=1;i<=pages;i++){d.setPage(i);d.setDrawColor(...C.gold);d.setLineWidth(.4);d.line(15,283,195,283);d.setTextColor(...C.muted);f(8);d.text('LIVINGSTONE ACADEMY  •  ENGLISH LANGUAGE PROGRAMME',15,288);d.text(i+' / '+pages,195,288,{align:'right'})}
+ d.save(filename.replace(/[^a-zA-Z0-9_-]/g,'_')+'.pdf');return d;
+}
+async function laMarkingSheetPDF(){
+ try{const x=pdfRecord||r;if(!x)throw Error('No assessment selected.');let blocks=qs.map((q,i)=>({heading:(i+1)+'. '+q[0]+' — '+q[1]+' pts',lines:[q[2],'Student answer: '+(x.answers?.[i]||'Not answered'),'Expected answer: '+(pdfExpected?.[i]?.expected||x.expected?.[i]?.expected||'Not available'),'Mark: '+(document.getElementById('m'+i)?.value??x.marks?.[i]??'Pending')+' / '+q[1]]}));await laBrandedPDF({title:'Marking Sheet',subtitle:x.title||'English Progress Assessment',student:x.student_name||x.name,level:x.level,filename:'Livingstone_Academy_Marking_Sheet',blocks})}catch(e){err(e)}
+}
