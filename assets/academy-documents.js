@@ -20,16 +20,26 @@ function buildAcademyPDF(kind,x,questions,expected,logo){
  const hr=(x1,y,x2)=>{stroke(C.line);doc.setLineWidth(.3);doc.line(x1,y,x2,y)};
  if(kind===0){
   fill(C.cream);doc.rect(0,0,W,H,'F');stroke(C.gold);doc.setLineWidth(.85);doc.rect(6,6,W-12,H-12);doc.setLineWidth(.25);doc.rect(9,9,W-18,H-18);
-  fill(C.navy);doc.triangle(0,0,60,0,0,60,'F');doc.triangle(W,H,W-60,H,W,H-60,'F');stroke(C.gold);doc.setLineWidth(.7);doc.line(0,63,63,0);doc.line(W-63,H,W,H-63);
-  seal(W/2-16,14,32);ink(C.navy);centered('LIVINGSTONE ACADEMY',53,13,'helvetica','bold');ink(C.gold);centered('LEARN  •  GROW  •  ACHIEVE',59,9);
-  ink(C.navy);centered('Certificate of Achievement',79,34,'times','normal');ink(C.muted);centered('This certificate is awarded to',89,12);
-  ink(C.navy);f(30,'times','bold');let nlines=doc.splitTextToSize(name,233);if(nlines.length>1)f(22,'times','bold');doc.text(doc.splitTextToSize(name,233),W/2,107,{align:'center'});
-  stroke(C.gold);doc.setLineWidth(.35);doc.line(62,115,W-62,115);
-  centered('For completing '+(x.title||'the English Progress Assessment 2026'),126,14,'times');centered((x.level||'A1–A2')+' assessment target  |  '+(x.country||'Country not recorded'),135,10);
-  fill(C.navy);doc.roundedRect(W/2-31,141,62,20,3,3,'F');ink(C.white);centered(score+' / '+maximum,154,21,'helvetica','bold');ink(C.navy);
-  if(draft){ink(C.red);centered('DRAFT — NOT APPROVED',12,9,'helvetica','bold');ink(C.navy)}
-  f(13,'times','italic');txt(teacher,68,178,{align:'center'});f(11);txt(date,W-68,178,{align:'center'});stroke(C.gold);doc.line(28,182,108,182);doc.line(W-108,182,W-28,182);f(9);txt('Founder & English Teacher',68,188,{align:'center'});txt('Assessment date',W-68,188,{align:'center'});
-  ink(C.muted);centered('Internal academy assessment — not an accredited CEFR qualification',195,8);centered('Record ID: '+ref,199,7);
+  fill(C.navy);doc.triangle(0,0,49,0,0,49,'F');doc.triangle(W,H,W-49,H,W,H-49,'F');stroke(C.gold);doc.setLineWidth(.7);doc.line(0,52,52,0);doc.line(W-52,H,W,H-52);
+  seal(W/2-14,12,28);ink(C.navy);centered('LIVINGSTONE ACADEMY',46,13,'helvetica','bold');ink(C.gold);centered('LEARN  •  GROW  •  ACHIEVE',52,9);
+  ink(C.navy);centered('Certificate of Achievement',68,31,'times','normal');ink(C.muted);centered('This certificate is awarded to',78,11);
+  ink(C.navy);f(30,'times','bold');let nlines=doc.splitTextToSize(name,235);if(nlines.length>1)f(22,'times','bold');nlines=doc.splitTextToSize(name,235);doc.text(nlines,W/2,nlines.length>1?89:94,{align:'center'});
+  stroke(C.gold);doc.setLineWidth(.35);doc.line(62,103,W-62,103);
+  const resultPct=maximum?Math.round(score/maximum*1000)/10:0;
+  const letter=resultPct>=90?'A+':resultPct>=80?'A':resultPct>=70?'B':resultPct>=60?'C':resultPct>=50?'D':'E';
+  const status=draft?'Provisional':resultPct>=50?'Passed':'Below pass threshold';
+  ink(C.navy);let title='For completing '+(x.title||'the English Progress Assessment 2026');f(13,'times');let examLines=doc.splitTextToSize(title,235);if(examLines.length>1)f(10,'times');doc.text(doc.splitTextToSize(title,235).slice(0,2),W/2,111,{align:'center'});
+  centered((x.level||'A1–A2')+' assessment target  |  '+(x.country||'Country not recorded'),121,9);
+  fill(C.navy);doc.roundedRect(W/2-64,126,128,19,2.5,2.5,'F');ink(C.white);
+  f(9,'helvetica','normal');txt('FINAL MARKS',W/2-37,132,{align:'center'});txt('GRADE',W/2+4,132,{align:'center'});txt('RESULT',W/2+38,132,{align:'center'});
+  f(18,'helvetica','bold');txt(score+' / '+maximum,W/2-37,140,{align:'center'});txt(letter,W/2+4,140,{align:'center'});f(status.length>15?8:12,'helvetica','bold');txt(status,W/2+38,139.5,{align:'center'});
+  stroke(C.gold);doc.setLineWidth(.2);doc.line(W/2-13,129,W/2-13,142);doc.line(W/2+20,129,W/2+20,142);
+  ink(C.navy);centered('AREAS ASSESSED',153,9,'helvetica','bold');
+  const labels={'Listening':'Listening','Dictation':'Dictation & Spelling','Daily routine':'Daily Routine','Hobbies':'Hobbies','Vocabulary':'Vocabulary','Grammar':'Grammar','Travel and hospitality':'Travel & Hospitality','Reading':'Reading Comprehension'};
+  const areaText=groups.map(g=>labels[g.name]||g.name).join('  •  ');f(10,'helvetica');let areas=doc.splitTextToSize(areaText,245);if(areas.length>3){f(8,'helvetica');areas=doc.splitTextToSize(areaText,245)}if(areas.length>3){areas=areas.slice(0,2).concat('Additional assessed areas: see academic transcript.')}doc.text(areas,W/2,159,{align:'center'});
+  if(draft){ink(C.red);centered('DRAFT — NOT APPROVED',10.5,8,'helvetica','bold')}
+  ink(C.navy);f(12,'times','italic');txt(teacher,67,181,{align:'center'});f(10);txt(date,W-67,181,{align:'center'});stroke(C.gold);doc.line(31,184,103,184);doc.line(W-103,184,W-31,184);f(8);txt('Founder & English Teacher',67,189,{align:'center'});txt('Assessment date',W-67,189,{align:'center'});
+  ink(C.muted);centered('Internal academy assessment — not an accredited CEFR qualification',195,7.5);centered('Certificate ID: '+ref,200,7);
   return doc;
  }
  function header(continuation=false){
