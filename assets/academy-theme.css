@@ -1,0 +1,38 @@
+:root{color-scheme:dark;--navy:#092e40;--deep:#071e2b;--gold:#d9b75c;--paper:#f9f5ea;--muted:#bfd0d9}
+body{background:radial-gradient(ellipse at 15% 0%,#244e60 0%,transparent 55%),linear-gradient(135deg,#0a2635,#10202e);color:#f2f5f5;min-height:100vh}
+header{display:flex;align-items:center;gap:16px;background:#092b3b;border-bottom:1px solid #bda050;padding:18px max(24px,calc((100vw - 900px)/2 + 24px));box-shadow:0 8px 30px #03182150}
+header .la-logo{display:block;object-fit:contain;width:76px;height:76px;border:0;border-radius:50%;background:none;flex-shrink:0}
+header h1{font-family:Georgia,'Times New Roman',serif;font-weight:normal;line-height:1.2;font-size:clamp(1.55rem,4.2vw,2.3rem)}
+header small{font-weight:700;letter-spacing:.12em;font-size:.72rem}
+main{max-width:960px}
+section,article{background:rgba(148,185,199,.10);border-color:#6c91a166;box-shadow:0 16px 36px #0002;color:#f2f5f5}
+section>h2,article>h2{font-family:Georgia,'Times New Roman',serif;font-weight:normal}
+input,textarea,select{background:#142f40;border-color:#647e89;color:#f5f7f7}
+input::placeholder,textarea::placeholder{color:#aabec9}
+button{background:#d9b75c;color:#102a38;font-weight:650;border:1px solid #d9b75c;transition:filter .15s,transform .15s}
+button:hover{filter:brightness(1.1)}
+button:focus-visible,a:focus-visible{outline:3px solid #f4df9d;outline-offset:3px}
+button:disabled{cursor:default}
+nav{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:14px}
+nav button:not(:first-child){background:#173c4c;color:#f3e0a5;border-color:#7a774f}
+small{color:#c1d3dc}
+#msg{color:#ffcdcd}
+progress{accent-color:#d9b75c}
+.navigator button{color:#edf7f6;background:#28485a;border-color:#577484}
+.navigator button.done{background:#337367;border-color:#6fa796}
+.navigator button.current{outline:2px solid #efce76;outline-offset:-2px}
+.choice{border:1px solid transparent}
+.document-panel{padding:20px;border:1px solid #8c8f72;border-radius:14px;background:#122f40;margin:16px 0}
+.document-panel h3{margin:0 0 5px;color:#f0d68c;font-family:Georgia,serif;font-size:1.4rem;font-weight:normal}
+.document-panel p{margin:0 0 12px;color:#c8d7dc}
+.doc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.doc-grid button{text-align:left;display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;line-height:1.35;padding:14px;background:#eae1c9;color:#102e40;border:1px solid #e0c375}
+.doc-grid button span{font-size:.8rem;color:#264453;flex-shrink:0}
+.doc-grid button:disabled{opacity:.6}
+#doc{background:#f8f4e9;color:#103244;border:2px solid #c2a45d;text-align:center}
+#doc h1{font:2.2rem Georgia,serif;color:#123647}
+#doc small{color:#53626a}
+#doc .document-seal{width:82px;height:82px;object-fit:contain}
+.teacher-profile textarea{min-height:130px}
+@media(max-width:600px){header{padding:16px;gap:12px}header .la-logo{width:62px;height:62px}main{padding:12px}section,article{padding:16px}.doc-grid{grid-template-columns:1fr}.navigator{grid-template-columns:repeat(auto-fit,minmax(38px,1fr))}}
+@media print{body,section,article{color:#183344;background:#fff;box-shadow:none}header{display:none}.document-panel{display:none}small{color:#34485a}}
