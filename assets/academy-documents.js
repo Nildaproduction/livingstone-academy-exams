@@ -11,7 +11,7 @@ async function laLogo(){const img=new Image();img.src=LA_LOGO;await img.decode()
 function laFeedback(groups){const strongest=groups.filter(g=>g.pct>=90).map(g=>g.name), priorities=[...groups].sort((a,b)=>a.pct-b.pct).slice(0,2).map(g=>g.name);return (strongest.length?'Strong results in '+strongest.join(', ')+'. ':'')+'Revision priorities: '+priorities.join(', ')+'. Continue short reading, speaking, listening and writing exercises regularly.'}
 function buildAcademyPDF(kind,x,questions,expected,logo){
  const C={...LA_COLORS,...(kind===2?{navy:[24,54,75],deep:[32,73,96],cream:[241,245,248],line:[215,226,232]}:kind===3?{navy:[18,69,70],deep:[24,91,83],cream:[239,247,241],line:[207,224,215]}:{})},marks=x.marks||{},name=x.student_name||x.name||'Student',draft=!x.released,profile=x.learning_profile||{},score=Object.values(marks).reduce((a,b)=>a+Number(b),0),maximum=questions.reduce((a,v)=>a+Number(v[1]),0),groups=laGroups(questions,marks),date=laDate(x.submitted_at),ref=String(x.id||'Pending'),teacher='Livingstone Mwakisha',notes=profile.feedback||laFeedback(groups),doc=new window.jspdf.jsPDF({orientation:kind===0?'landscape':'portrait',unit:'mm',format:'a4'});
- doc.setProperties({title:LA_TITLES[kind]+' | '+name,author:'Livingstone Academy',subject:'English Progress Assessment 2026'});
+ doc.setProperties({title:LA_TITLES[kind]+' | '+name,author:'Livingstone Academy',subject:x.title||'English Progress Assessment 2026'});
  const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight();let y=0;
  const fill=c=>doc.setFillColor(...c),ink=c=>doc.setTextColor(...c),stroke=c=>doc.setDrawColor(...c),f=(size,font='helvetica',style='normal')=>{doc.setFont(font,style);doc.setFontSize(size)};
  const txt=(s,x,y,opts)=>doc.text(String(s??''),x,y,opts);
@@ -25,7 +25,7 @@ function buildAcademyPDF(kind,x,questions,expected,logo){
   ink(C.navy);centered('Certificate of Achievement',79,34,'times','normal');ink(C.muted);centered('This certificate is awarded to',89,12);
   ink(C.navy);f(30,'times','bold');let nlines=doc.splitTextToSize(name,233);if(nlines.length>1)f(22,'times','bold');doc.text(doc.splitTextToSize(name,233),W/2,107,{align:'center'});
   stroke(C.gold);doc.setLineWidth(.35);doc.line(62,115,W-62,115);
-  centered('For completing the English Progress Assessment 2026',126,14,'times');centered('A1–A2 assessment target  |  '+(x.country||'Country not recorded'),135,10);
+  centered('For completing '+(x.title||'the English Progress Assessment 2026'),126,14,'times');centered((x.level||'A1–A2')+' assessment target  |  '+(x.country||'Country not recorded'),135,10);
   fill(C.navy);doc.roundedRect(W/2-31,141,62,20,3,3,'F');ink(C.white);centered(score+' / '+maximum,154,21,'helvetica','bold');ink(C.navy);
   if(draft){ink(C.red);centered('DRAFT — NOT APPROVED',12,9,'helvetica','bold');ink(C.navy)}
   f(13,'times','italic');txt(teacher,68,178,{align:'center'});f(11);txt(date,W-68,178,{align:'center'});stroke(C.gold);doc.line(28,182,108,182);doc.line(W-108,182,W-28,182);f(9);txt('Founder & English Teacher',68,188,{align:'center'});txt('Assessment date',W-68,188,{align:'center'});
@@ -44,7 +44,7 @@ function buildAcademyPDF(kind,x,questions,expected,logo){
  }
  function title(s){ensure(13);y+=3;ink(C.navy);f(15,'times','bold');txt(s,15,y);y+=3;hr(15,y,195);y+=6}
  function meta(){
-  fill(C.cream);doc.roundedRect(15,y,180,27,2,2,'F');ink(C.muted);f(8,'helvetica','bold');txt('STUDENT',19,y+5);txt('ASSESSMENT DATE',137,y+5);ink(C.navy);f(16,'times','bold');doc.text(doc.splitTextToSize(name,110),19,y+13);f(10);txt(date,137,y+12);ink(C.muted);f(9);txt('Country: '+(x.country||'Not recorded'),19,y+22);txt('Target: A1–A2',137,y+22);y+=34;
+  fill(C.cream);doc.roundedRect(15,y,180,27,2,2,'F');ink(C.muted);f(8,'helvetica','bold');txt('STUDENT',19,y+5);txt('ASSESSMENT DATE',137,y+5);ink(C.navy);f(16,'times','bold');doc.text(doc.splitTextToSize(name,110),19,y+13);f(10);txt(date,137,y+12);ink(C.muted);f(9);txt('Country: '+(x.country||'Not recorded'),19,y+22);txt('Target: '+(x.level||'A1–A2'),137,y+22);y+=34;
  }
  function sectionTable(){
   ensure(16);fill(C.navy);doc.roundedRect(15,y,180,9,1,1,'F');ink(C.white);f(9,'helvetica','bold');txt('ASSESSMENT AREA',19,y+6);txt('MARK',151,y+6,{align:'right'});txt('ACHIEVEMENT',190,y+6,{align:'right'});y+=10;
@@ -53,7 +53,7 @@ function buildAcademyPDF(kind,x,questions,expected,logo){
  }
  header();meta();
  if(kind===1){
-  title('Assessment results');sectionTable();paragraph('Assessment type: final internal English progress assessment. The marks above are the recorded marks, not an accredited CEFR proficiency rating.',10,C.muted);
+  title('Assessment results');sectionTable();paragraph('Assessment: '+(x.title||'Final English Progress Assessment 2026')+'. The marks are internal assessment results, not an accredited CEFR proficiency rating.',10,C.muted);
   title('Academic record');paragraph('Assessment date: '+date);paragraph('Recorded result: '+score+' / '+maximum,11,C.navy,'bold');paragraph('Teacher: '+teacher+' — Founder & English Teacher');paragraph('Record ID: '+ref,9,C.muted);
  }else if(kind===2){
   paragraph('Recorded score: '+score+' / '+maximum+'  |  '+questions.length+' questions',12,C.navy,'bold');
