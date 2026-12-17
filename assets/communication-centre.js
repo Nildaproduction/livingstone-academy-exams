@@ -3,14 +3,25 @@
 let laMailState=null;
 const LA_MAIL_PORTAL='https://nildaproduction.github.io/livingstone-academy-exams/student.html';
 const LA_MAIL_DOCS=['Certificate of Achievement','Academic Transcript','Corrected Examination','Progress Report Card','Examination Paper','Personalised Revision Plan'];
-const LA_MAIL_TYPES={results:'Academic results & documents',welcome:'Student welcome',payment:'Payment correspondence',partnership:'Partnership',general:'General correspondence'};
+const LA_MAIL_TYPES={
+ results:'Academic results & documents',certificate:'Certificate delivery',transcript:'Academic transcript delivery',progress:'Progress report',homework:'Homework',reminder:'Lesson reminder',payment:'Payment reminder',welcome:'Student welcome',holiday:'Holiday announcement',parent:'Parent correspondence',partnership:'Partnership proposal',administration:'General administration',reply:'Reply to student message',general:'General correspondence'
+};
 function laMailDefaults(type,student,record){
  const first=(student.name||'').trim().split(/\s+/)[0],greeting=first?'Bonjour '+first+',':'Bonjour,',exam=record?.title||'Évaluation d’anglais';
  const map={
  results:{subject:'Livingstone Academy | Vos résultats – '+exam,title:'Vos résultats académiques',body:greeting+'\n\nVos résultats sont désormais disponibles. Retrouvez les documents académiques sélectionnés en pièces jointes et consultez votre espace élève.\n\nJe vous invite à utiliser votre plan de révision pour consolider vos acquis.'},
+ certificate:{subject:'Livingstone Academy | Votre certificat',title:'Livraison de certificat',body:greeting+'\n\nVeuillez trouver votre certificat académique officiel en pièce jointe. Nous vous félicitons pour les compétences démontrées et vous encourageons à poursuivre vos progrès.'},
+ transcript:{subject:'Livingstone Academy | Votre relevé académique',title:'Relevé académique',body:greeting+'\n\nVeuillez trouver votre relevé académique en pièce jointe. Ce document résume les évaluations et les compétences enregistrées.'},
+ progress:{subject:'Livingstone Academy | Bilan de progression',title:'Rapport de progression',body:greeting+'\n\nVous trouverez ci-joint votre rapport de progression académique. Les priorités de révision ont été sélectionnées pour soutenir votre prochaine étape.'},
+ homework:{subject:'Livingstone Academy | Devoir à préparer',title:'Devoir académique',body:greeting+'\n\nVoici les consignes pour votre prochain devoir. Veuillez le préparer avant notre prochaine séance et apporter toute question que vous souhaitez clarifier.'},
+ reminder:{subject:'Livingstone Academy | Rappel de cours',title:'Rappel de séance',body:greeting+'\n\nCeci est un rappel concernant votre prochaine séance d’anglais. Merci de consulter les informations de date, d’heure et de matériel ci-dessous.'},
  welcome:{subject:'Livingstone Academy | Bienvenue',title:'Bienvenue à Livingstone Academy',body:greeting+'\n\nVotre espace élève vous permet de passer vos examens, de suivre votre progression et de consulter vos documents. Créez ou activez votre compte avec votre adresse email personnelle, puis choisissez votre propre mot de passe. Ne communiquez jamais votre mot de passe.'},
  payment:{subject:'Livingstone Academy | Suivi de paiement',title:'Suivi de vos règlements',body:greeting+'\n\nJe vous écris au sujet du règlement de vos cours d’anglais. Vous trouverez les informations correspondantes ci-dessous.\n\n'},
+ holiday:{subject:'Livingstone Academy | Annonce des congés',title:'Annonce académique',body:greeting+'\n\nNous vous informons des modalités des prochaines vacances académiques et du calendrier de reprise des cours.'},
+ parent:{subject:'Livingstone Academy | Correspondance parentale',title:'Information pour les parents',body:greeting+'\n\nJe vous communique les informations concernant la progression académique et les prochaines priorités de travail de l’élève.'},
  partnership:{subject:'Livingstone Academy | Proposition de collaboration',title:'Proposition de partenariat',body:'Madame, Monsieur,\n\nLivingstone Academy souhaite explorer les possibilités de collaboration avec votre établissement dans le domaine de l’enseignement de l’anglais et de l’accompagnement linguistique.'},
+ administration:{subject:'Livingstone Academy | Information administrative',title:'Communication de l’administration',body:greeting+'\n\nNous vous écrivons au sujet de la gestion administrative de votre dossier académique.'},
+ reply:{subject:'Livingstone Academy | Réponse',title:'Réponse à votre message',body:greeting+'\n\nMerci pour votre message. Nous vous répondons concernant la demande indiquée ci-dessous.'},
  general:{subject:'Livingstone Academy | Information',title:'Communication académique',body:greeting+'\n\n'}
  };return map[type]||map.general;
 }
@@ -23,7 +34,7 @@ function laOpenMail(type='general',student={},record=null){
  const d=document.createElement('dialog');d.id='la-mail-dialog';d.className='la-mail-dialog';d.setAttribute('aria-labelledby','la-mail-title');
  const defaults=laMailDefaults(type,student,record);
  laMailState={type,student:{...student},record,recipient:student.email||'',subject:defaults.subject,title:defaults.title,body:defaults.body,selected:new Set(type==='results'?[0,1,2,3,4,5]:type==='welcome'?[6]:[]),files:[],generated:new Map(),busy:false};
- d.innerHTML='<div class="la-mail-head"><div><small class="tag">LIVINGSTONE ACADEMY</small><h2 id="la-mail-title">Communication Centre</h2></div><button type="button" id="la-mail-close" class="secondary" aria-label="Close">×</button></div><p class="muted">Prepare and review your message. Connect the official Gmail sender to send directly, or export an email draft with attachments.</p><div id="la-gmail-controls"></div><div class="la-mail-layout"><div class="la-mail-editor"><label>Template<select id="la-mail-type">'+Object.entries(LA_MAIL_TYPES).filter(([k])=>k!=='results'||record).map(([k,v])=>'<option value="'+k+'" '+(k===type?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label><label>Recipient (one email address)<input id="la-mail-to" type="email" value="'+esc(laMailState.recipient)+'"></label><label>Student / recipient name<input id="la-mail-name" value="'+esc(student.name||'')+'"></label><label>Subject<input id="la-mail-subject" value="'+esc(defaults.subject)+'"></label><label>Email heading<input id="la-mail-heading" value="'+esc(defaults.title)+'"></label><label>Message<textarea id="la-mail-body" rows="10">'+esc(defaults.body)+'</textarea></label><h3>Attachments</h3><div id="la-mail-attachments"></div><label>Add supporting files<input id="la-mail-files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx"></label><p id="la-mail-status" role="status" class="muted"></p><div class="row"><button id="la-mail-send" type="button" disabled>Send via Gmail</button><button id="la-mail-export" type="button" class="secondary">Download email draft (.eml)</button><button id="la-mail-copy" type="button" class="secondary">Copy message</button></div></div><div><h3>Email preview</h3><div id="la-mail-preview"></div></div></div>';
+ d.innerHTML='<div class="la-mail-head"><div><small class="tag">LIVINGSTONE ACADEMY</small><h2 id="la-mail-title">Communication Centre</h2></div><button type="button" id="la-mail-close" class="secondary" aria-label="Close">×</button></div><p class="muted">Prepare and review your message. Connect the official Gmail sender to send directly, or export an email draft with attachments.</p><div id="la-gmail-controls"></div><div class="la-mail-layout"><div class="la-mail-editor"><label>Template<select id="la-mail-type">'+Object.entries(LA_MAIL_TYPES).filter(([k])=>k!=='results'||record).map(([k,v])=>'<option value="'+k+'" '+(k===type?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label><label>Recipient (one email address)<input id="la-mail-to" type="email" value="'+esc(laMailState.recipient)+'"></label><label>Student / recipient name<input id="la-mail-name" value="'+esc(student.name||'')+'"></label><label>Subject<input id="la-mail-subject" value="'+esc(defaults.subject)+'"></label><label>Email heading<input id="la-mail-heading" value="'+esc(defaults.title)+'"></label><label>Message<textarea id="la-mail-body" rows="10">'+esc(defaults.body)+'</textarea></label><h3>Attachments</h3><div id="la-mail-attachments"></div><label>Add supporting files<input id="la-mail-files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx"></label><p id="la-mail-status" role="status" class="muted"></p><div class="row"><button id="la-mail-send" type="button" disabled>Send via Gmail</button><button id="la-mail-draft" type="button" class="secondary">Save draft</button><button id="la-mail-export" type="button" class="secondary">Download email draft (.eml)</button><button id="la-mail-copy" type="button" class="secondary">Copy message</button></div></div><div><h3>Email preview</h3><div id="la-mail-preview"></div></div></div>';
  document.body.appendChild(d);const get=id=>document.getElementById(id);
  d.querySelector('#la-mail-close').onclick=()=>{if(!laMailState?.busy)d.close()};
  d.addEventListener('cancel',e=>{if(laMailState?.busy)e.preventDefault()});
@@ -35,7 +46,9 @@ function laOpenMail(type='general',student={},record=null){
  const variants=()=>{const st=laMailState,v=laMailDefaults(st.type,st.student,st.record),name=st.student.name||'',g=name?'Hello '+name+',':'Hello,',en={results:'Your assessment results are now available. Please find the selected academic documents attached.',welcome:'Welcome to Livingstone Academy. You can access your assessments and learning records through the student portal.',payment:'I am writing regarding payment for your English lessons.',partnership:'Livingstone Academy would like to explore opportunities for collaboration with your institution.',general:'I am writing regarding your studies at Livingstone Academy.'};return [v,{...v,body:v.body.split('\n\n').slice(0,2).join('\n\n')},{...v,subject:'Livingstone Academy | '+LA_MAIL_TYPES[st.type],title:LA_MAIL_TYPES[st.type],body:g+'\n\n'+en[st.type]}]};
  const preview=()=>get('la-suggestion-preview').textContent=variants()[Number(get('la-suggestion').value)].body;get('la-suggestion').onchange=preview;get('la-next-suggestion').onclick=()=>{get('la-suggestion').value=String((Number(get('la-suggestion').value)+1)%3);preview()};get('la-use-suggestion').onclick=()=>{const v=variants()[Number(get('la-suggestion').value)];Object.assign(laMailState,v);get('la-mail-subject').value=v.subject;get('la-mail-heading').value=v.title;get('la-mail-body').value=v.body;laMailRenderPreview()};get('la-mail-type').addEventListener('change',preview);get('la-mail-name').addEventListener('input',preview);preview();
  get('la-mail-files').onchange=e=>{laMailState.files.push(...Array.from(e.target.files));e.target.value='';laMailAttachments();laMailRenderPreview()};
- get('la-mail-export').onclick=()=>laMailExport();get('la-mail-send').onclick=()=>laMailExport(true);laGmailControls();
+ get('la-mail-export').onclick=()=>laMailExport();get('la-mail-send').onclick=()=>laMailExport(true);
+ get('la-mail-draft')?.addEventListener('click',laMailSaveDraft);
+ laGmailControls();
  get('la-mail-copy').onclick=async()=>{try{await navigator.clipboard.writeText(laMailPlain(laMailState));get('la-mail-status').textContent='Message copied.'}catch{get('la-mail-status').textContent='Copy failed. Select the message manually.'}};
  laMailAttachments();laMailRenderPreview();d.showModal();
 }
@@ -47,7 +60,7 @@ function laMailAttachments(){
  host.querySelectorAll('[data-mail-remove]').forEach(b=>b.onclick=()=>{st.files.splice(Number(b.dataset.mailRemove),1);laMailAttachments();laMailRenderPreview()});
  host.querySelectorAll('[data-mail-preview]').forEach(b=>b.onclick=async()=>{if(st.busy)return;st.busy=true;b.disabled=true;try{let f=await laMailPDF(Number(b.dataset.mailPreview),st);laMailDownload(f.blob,f.name)}catch(e){document.getElementById('la-mail-status').textContent=e.message}finally{st.busy=false;b.disabled=false}});
 }
-function laMailPlain(st){return st.body+'\n\n'+(st.type==='results'||st.type==='welcome'?'Espace élève : '+LA_MAIL_PORTAL+'\n\n':'')+'Bien cordialement,\nLivingstone Mwakisha\nFondateur et professeur d’anglais\nLivingstone Academy\nLearn · Grow · Achieve\nhellolivingstoneacademy@gmail.com'}
+function laMailPlain(st){return st.body+'\n\n'+(st.type==='results'||st.type==='welcome'?'Espace élève : '+LA_MAIL_PORTAL+'\n\n':'')+'Bien cordialement,\nLivingstone Mwakisha\nFondateur et professeur d’anglais\nLivingstone Academy\nOffice of Administration\nLearn · Grow · Achieve\n'+LA_GMAIL_SENDER}
 function laMailHTML(st,logo){
  const rec=st.record,points=rec?total(rec.marks):0,maximum=rec?max(rec.questions):0,percent=maximum?Math.round(points/maximum*1000)/10:0;
  const docnames=[...st.selected].map(i=>i===6?'Guide de connexion':LA_MAIL_DOCS[i]).concat(st.files.map(f=>f.name));
@@ -78,7 +91,8 @@ function laMailHeader(s){return '=?UTF-8?B?'+laMailEncode(String(s).replace(/[\r
 async function laMailBuildEML(st,files,logo,send=false){
  const boundary='la-'+crypto.randomUUID(),related='related-'+crypto.randomUUID(),alt='alt-'+crypto.randomUUID(),crlf='\r\n';
  const logo64=logo.split(',')[1];if(!logo64)throw Error('Academy logo unavailable.');
- const lines=[...(send?['From: Livingstone Academy <'+LA_GMAIL_SENDER+'>']:['X-Unsent: 1']),'To: '+st.recipient,'Subject: '+laMailHeader(st.subject),'MIME-Version: 1.0','Content-Type: multipart/mixed; boundary="'+boundary+'"','','--'+boundary,'Content-Type: multipart/related; boundary="'+related+'"','','--'+related,'Content-Type: multipart/alternative; boundary="'+alt+'"','','--'+alt,'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',laMailFold(laMailEncode(laMailPlain(st))),'--'+alt,'Content-Type: text/html; charset=UTF-8','Content-Transfer-Encoding: base64','',laMailFold(laMailEncode(laMailHTML(st,'cid:livingstone-logo'))),'--'+alt+'--','--'+related,'Content-Type: image/png','Content-ID: <livingstone-logo>','Content-Disposition: inline; filename="academy-logo.png"','Content-Transfer-Encoding: base64','',laMailFold(logo64),'--'+related+'--'];
+ const replyHeaders=st.replyHeaders?.messageId?['In-Reply-To: '+st.replyHeaders.messageId,'References: '+((st.replyHeaders.references||st.replyHeaders.messageId))]:[];
+ const lines=[...(send?['From: Livingstone Academy <'+LA_GMAIL_SENDER+'>']:['X-Unsent: 1']),'To: '+st.recipient,'Subject: '+laMailHeader(st.subject),...replyHeaders,'MIME-Version: 1.0','Content-Type: multipart/mixed; boundary="'+boundary+'"','','--'+boundary,'Content-Type: multipart/related; boundary="'+related+'"','','--'+related,'Content-Type: multipart/alternative; boundary="'+alt+'"','','--'+alt,'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',laMailFold(laMailEncode(laMailPlain(st))),'--'+alt,'Content-Type: text/html; charset=UTF-8','Content-Transfer-Encoding: base64','',laMailFold(laMailEncode(laMailHTML(st,'cid:livingstone-logo'))),'--'+alt+'--','--'+related,'Content-Type: image/png','Content-ID: <livingstone-logo>','Content-Disposition: inline; filename="academy-logo.png"','Content-Transfer-Encoding: base64','',laMailFold(logo64),'--'+related+'--'];
  for(const f of files){let name=String(f.name).replace(/[^a-zA-Z0-9_.-]/g,'_');lines.push('--'+boundary,'Content-Type: '+(/^[a-zA-Z0-9.+-]+\/[a-zA-Z0-9.+-]+$/.test(f.type||'')?f.type:'application/octet-stream')+'; name="'+name+'"','Content-Disposition: attachment; filename="'+name+'"','Content-Transfer-Encoding: base64','',laMailFold(laMailB64(new Uint8Array(await f.blob.arrayBuffer()))))}
  lines.push('--'+boundary+'--','');return new Blob([lines.join(crlf)],{type:'message/rfc822'});
 }
@@ -94,58 +108,90 @@ async function laMailExport(send=false){
  catch(e){status.textContent=e.message||String(e)}finally{st.busy=false;button.disabled=false;close.disabled=false;inputs.forEach((e,i)=>e.disabled=disabled[i]);laGmailControls()}
 }
 
-/* Google Identity Services, browser token model. Never persist access tokens. */
-const LA_GMAIL_SENDER='hellolivingstoneacademy@gmail.com';
-const LA_GMAIL_SCOPE='https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/userinfo.email';
-const LA_GMAIL_CLIENT_KEY='la_google_oauth_client_v1';
-let laGmailSession=null,laGmailConnecting=false;
-function laGmailClientId(){try{return localStorage.getItem(LA_GMAIL_CLIENT_KEY)||''}catch{return ''}}
-function laGmailReady(){return !!(role==='teacher'&&userProfile?.teacher&&laGmailSession?.email===LA_GMAIL_SENDER&&Date.now()<laGmailSession.expires)}
+/* Server-side Gmail authorization and sending. No OAuth or Gmail tokens are stored in the browser. */
+const LA_GMAIL_SENDERS=['hellolivingstoneacademy@gmail.com','livingstonmwaki12@gmail.com'];
+let LA_GMAIL_SENDER=LA_GMAIL_SENDERS[0];
+let laGmailStatus=null,laGmailConnecting=false,laMailboxMessages=[],laMailboxAttachments=[],laGmailAutoTimer=null;
+function laGmailReady(){return !!laGmailStatus?.connected}
+async function laGmailInvoke(name,body={}){const {data,error}=await db.functions.invoke(name,{body});if(error)throw error;if(data?.error)throw Error(data.error);return data}
+async function laGmailStatusRefresh(){
+ try{laGmailStatus=await laGmailInvoke('gmail-auth',{action:'status'});if(laGmailStatus?.gmail_email)LA_GMAIL_SENDER=laGmailStatus.gmail_email}catch(e){laGmailStatus={connected:false,sync_error:e.message}}
+ laGmailControls()
+}
 function laGmailControls(){
  const host=document.getElementById('la-gmail-controls'),send=document.getElementById('la-mail-send');if(!host||!send)return;
  const ready=laGmailReady();
  send.disabled=!ready||!!laMailState?.busy||!!laMailState?.sent;
- host.innerHTML='<div class="la-gmail-panel"><div class="row"><div><small>OFFICIAL SENDER</small><p class="compact"><b>Livingstone Academy</b> · '+LA_GMAIL_SENDER+'</p><small>'+ (ready?'Gmail authorised for this browser session':laGmailConnecting?'Waiting for Google authorisation…':'Gmail not connected')+'</small></div><button type="button" id="la-gmail-connect" '+(laGmailConnecting?'disabled':'')+'>'+ (ready?'Disconnect Gmail':'Connect Gmail')+'</button></div><details '+(!laGmailClientId()?'open':'')+'><summary>Google OAuth setup</summary><label>Web application OAuth Client ID<input id="la-gmail-client" autocomplete="off" value="'+esc(laGmailClientId())+'" placeholder="…apps.googleusercontent.com"></label><button type="button" class="secondary" id="la-gmail-save">Save client ID</button><p class="muted">Use the public OAuth client ID, never a client secret. Set the authorised JavaScript origin to https://nildaproduction.github.io and enable the Gmail API. Authorise only your official sender account.</p><a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Open Google Auth Platform</a></details><small id="la-gmail-status" role="status"></small></div>';
- document.getElementById('la-gmail-save').onclick=()=>{let value=document.getElementById('la-gmail-client').value.trim();if(!/^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(value)){document.getElementById('la-gmail-status').textContent='Enter a valid web OAuth client ID.';return}try{localStorage.setItem(LA_GMAIL_CLIENT_KEY,value)}catch{document.getElementById('la-gmail-status').textContent='Browser storage unavailable.';return}laGmailDisconnect();document.getElementById('la-gmail-status').textContent='Client ID saved. Click Connect Gmail.'};
+ host.innerHTML='<div class="la-gmail-panel"><nav class="la-mail-nav" aria-label="Communication Centre"><button type="button" data-la-nav="inbox">Inbox</button><button type="button" data-la-nav="sent">Sent</button><button type="button" data-la-nav="drafts">Drafts</button><button type="button" data-la-nav="compose">Compose</button><button type="button" data-la-nav="settings">Settings</button></nav><div class="row"><div><small>AUTHORIZED GMAIL ACCOUNT</small><p class="compact"><b>LIVINGSTONE ACADEMY</b> · '+(laGmailStatus?.gmail_email||LA_GMAIL_SENDER)+'</p><small>'+ (ready?'Gmail connected':laGmailStatus?.refresh_needs_reconnect||laGmailStatus?.status==='revoked'?'Reconnection required':'Gmail not connected')+'</small><small> · '+(laGmailStatus?.last_sync_at?'Last sync '+esc(new Date(laGmailStatus.last_sync_at).toLocaleString()):'Not synchronized')+'</small></div><div><button type="button" class="secondary" id="la-gmail-refresh">Refresh</button><button type="button" id="la-gmail-connect">'+(ready?'Disconnect Gmail':'Connect Gmail')+'</button></div></div><small id="la-gmail-status" role="status">'+esc(laGmailStatus?.sync_error||'')+'</small><div id="la-mailbox-results"></div></div>';
  document.getElementById('la-gmail-connect').onclick=()=>ready?laGmailDisconnect():laGmailConnect();
+ document.getElementById('la-gmail-refresh').onclick=()=>laGmailSync(true);
+ host.querySelectorAll('[data-la-nav]').forEach(b=>b.onclick=()=>laGmailNav(b.dataset.laNav));
+ if(!laGmailStatus)laGmailStatusRefresh();
+ if(ready&&!laGmailAutoTimer){laGmailSync(false);laGmailAutoTimer=setInterval(()=>laGmailSync(false),5*60*1000)}
 }
-function laGmailDisconnect(){const token=laGmailSession?.token;laGmailSession=null;if(token&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(token,()=>{});laGmailControls()}
-function laGmailConnect(){
+async function laGmailConnect(){
  if(role!=='teacher'||!userProfile?.teacher||laGmailConnecting)return;
- const status=document.getElementById('la-gmail-status'),id=laGmailClientId();
- if(!id){status.textContent='Save your Google OAuth client ID first.';return}
- if(!window.google?.accounts?.oauth2){status.textContent='Google sign-in library unavailable. Refresh the page.';return}
  laGmailConnecting=true;laGmailControls();
- const finish=(message)=>{laGmailConnecting=false;laGmailControls();const node=document.getElementById('la-gmail-status');if(node)node.textContent=message};
  try{
- const client=google.accounts.oauth2.initTokenClient({client_id:id,scope:LA_GMAIL_SCOPE,login_hint:LA_GMAIL_SENDER,include_granted_scopes:false,
- callback:async response=>{
-  if(response.error||!response.access_token){finish('Google authorisation was not completed.');return}
-  const token=response.access_token;
-  try{
-   if(!google.accounts.oauth2.hasGrantedAllScopes(response,...LA_GMAIL_SCOPE.split(' ')))throw Error('Required Gmail sending and email identity permissions were not granted.');
-   const res=await fetch('https://www.googleapis.com/oauth2/v2/userinfo',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
-   if(!res.ok)throw Error('Could not verify the authorised Google account.');
-   const info=await res.json();
-   if(String(info.email||'').toLowerCase()!==LA_GMAIL_SENDER||info.verified_email!==true)throw Error('Wrong Google account. Authorise '+LA_GMAIL_SENDER+' only.');
-   if(role!=='teacher'||!userProfile?.teacher||!document.getElementById('la-gmail-controls'))throw Error('Teacher composer closed. Reconnect.');
-   laGmailSession={email:LA_GMAIL_SENDER,token,expires:Date.now()+Math.max(0,Number(response.expires_in||0)-60)*1000};finish('Official sender authorised. Review the message before sending.');
-  }catch(e){google.accounts.oauth2.revoke(token,()=>{});laGmailSession=null;finish(e.message)}
- },error_callback:()=>finish('Google authorisation popup closed or failed.')});
- client.requestAccessToken({prompt:'consent'});
- }catch(e){finish(e.message||'Google authorisation failed.')}
+  const data=await laGmailInvoke('gmail-auth',{action:'authorize'});
+  const popup=window.open(data.authorizationUrl,'la-gmail-oauth','popup=yes,width=720,height=760');
+  if(!popup)throw Error('Allow popups to authorize the official Gmail account.');
+  window.addEventListener('message',function connected(event){if(event.origin===location.origin||event.origin==='https://nildaproduction.github.io'){if(event.data?.type==='la-gmail-connected'){window.removeEventListener('message',connected);laGmailConnecting=false;laGmailStatusRefresh();laGmailSync(true)}}},{once:false});
+ }catch(e){laGmailConnecting=false;laGmailStatus={connected:false,sync_error:e.message};laGmailControls()}
+}
+async function laGmailDisconnect(){
+ try{await laGmailInvoke('gmail-auth',{action:'disconnect'});laGmailStatus={connected:false};laGmailControls()}catch(e){const status=document.getElementById('la-gmail-status');if(status)status.textContent=e.message}
+}
+async function laGmailSync(manual=false){
+ const status=document.getElementById('la-gmail-status');if(status)status.textContent=manual?'Synchronizing Gmail…':'';
+ try{
+  const data=await laGmailInvoke('gmail-sync',{initial:false});
+  laMailboxMessages=data.messages||[];laMailboxAttachments=data.attachments||[];laGmailStatus={...(laGmailStatus||{}),last_sync_at:data.lastSyncAt};
+  laGmailControls();laGmailNav('inbox');
+ }catch(e){if(status)status.textContent=e.message}
+}
+function laGmailNav(name){
+ const host=document.getElementById('la-mailbox-results');if(!host)return;
+ host.querySelector&&host.querySelectorAll('.la-mail-nav button').forEach(()=>{});
+ if(name==='compose'){laMailState&&laMailState.student?laMailRenderPreview():null;host.innerHTML='<p class="muted">Use the editor to compose a new message.</p>';return}
+ if(name==='drafts'){
+  let drafts=[];try{drafts=JSON.parse(localStorage.getItem('la_email_drafts')||'[]')}catch{}
+  host.innerHTML=drafts.length?'<label>Search drafts<input id="la-draft-search" type="search"></label>'+drafts.map((d,i)=>'<article class="la-mail-message"><b>'+esc(d.subject||'Untitled')+'</b><p>'+esc(d.body||'')+'</p><button type="button" data-la-draft="'+i+'" class="secondary">Open draft</button></article>').join(''):'<p class="muted">No saved drafts.</p>';
+  host.querySelectorAll('[data-la-draft]').forEach(b=>b.onclick=()=>{let d=drafts[Number(b.dataset.laDraft)];if(!d)return;laMailState.recipient=d.recipient||'';laMailState.subject=d.subject||'';laMailState.body=d.body||'';document.getElementById('la-mail-to').value=laMailState.recipient;document.getElementById('la-mail-subject').value=laMailState.subject;document.getElementById('la-mail-body').value=laMailState.body;laMailRenderPreview()});
+  return
+ }
+ if(name==='settings'){host.innerHTML='<div><p><b>Authorized accounts:</b><br>'+LA_GMAIL_SENDERS.map(e=>esc(e)).join('<br>')+'</p><p class="muted">Google refresh tokens are stored encrypted server-side. Gmail data is restricted to authorized teachers and administrators. External testing mode may require reconnection after seven days.</p></div>';return}
+ const inbound=name==='inbox';
+ const messages=laMailboxMessages.filter(m=>inbound?(m.direction==='inbound'):(m.direction==='outbound'));
+ host.innerHTML='<label><input id="la-mail-search" type="search" placeholder="Search student, sender or subject"></label>'+(!messages.length?'<p class="muted">No '+name+' messages. Use Refresh to synchronize.</p>':messages.map(m=>{
+  const attachments=laMailboxAttachments.filter(a=>a.message_id===m.id);
+  return '<article class="la-mail-message '+(m.unread?'unread':'')+'" data-la-message="'+esc(m.id)+'"><div class="row"><b>'+esc(m.subject||'(No subject)')+'</b>'+ (m.unread?' <span class="tag">Unread</span>':'')+'</div><small>'+esc(m.from_address||m.to_addresses?.join(', ')||'')+' · '+(m.internal_date?esc(new Date(m.internal_date).toLocaleString()):'')+'</small><p>'+esc(m.snippet||m.plain_body||'')+'</p>'+attachments.map(a=>'<button type="button" data-la-download="'+esc(a.id)+'" class="secondary">Download '+esc(a.filename||'attachment')+'</button>').join('')+'<button type="button" data-la-reply="'+esc(m.thread_id)+'" class="secondary">Reply</button></article>'
+ }).join(''));
+ const search=document.getElementById('la-mail-search');if(search)search.oninput=()=>{const v=search.value.toLowerCase();host.querySelectorAll('.la-mail-message').forEach(card=>card.style.display=card.textContent.toLowerCase().includes(v)?'':'none')};
+ host.querySelectorAll('[data-la-reply]').forEach(b=>b.onclick=()=>{if(!laMailState)return;laMailState.threadId=b.dataset.laReply;laMailState.type='reply';const original=laMailboxMessages.find(m=>m.thread_id===laMailState.threadId);laMailState.recipient=original?.from_address?.replace(/^.*<([^>]+)>.*$/,'$1')||laMailState.recipient;laMailState.replyHeaders={messageId:original?.raw_headers?.['Message-ID']||original?.raw_headers?.['Message-Id']||'',references:original?.raw_headers?.References||''};laMailState.subject=(original?.subject||'').toLowerCase().startsWith('re:')?'': 'Re: '+(original?.subject||'Reply');laMailState.subject=(laMailState.subject||'');document.getElementById('la-mail-to').value=laMailState.recipient;document.getElementById('la-mail-subject').value=laMailState.subject;laMailState.body='';document.getElementById('la-mail-body').value='';laMailRenderPreview()});
+ host.querySelectorAll('[data-la-download]').forEach(b=>b.onclick=()=>laGmailDownload(b.dataset.laDownload));
+}
+async function laGmailDownload(attachmentId){
+ try{
+  const data=await laGmailInvoke('gmail-sync',{action:'download',attachmentId});
+  const binary=atob(data.base64.replace(/-/g,'+').replace(/_/g,'/'));const bytes=new Uint8Array(binary.length);
+  for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+  const blob=new Blob([bytes],{type:data.mimeType||'application/octet-stream'});laMailDownload(blob,data.filename||'attachment');
+ }catch(e){const status=document.getElementById('la-gmail-status');if(status)status.textContent=e.message}
+}
+async function laMailSaveDraft(){
+ if(!laMailState)return;
+ const draft={recipient:laMailState.recipient||'',subject:laMailState.subject||'',body:laMailState.body||'',savedAt:new Date().toISOString()};
+ let drafts=[];try{drafts=JSON.parse(localStorage.getItem('la_email_drafts')||'[]')}catch{}
+ drafts.unshift(draft);drafts=drafts.slice(0,25);localStorage.setItem('la_email_drafts',JSON.stringify(drafts));
+ const status=document.getElementById('la-mail-status');if(status)status.textContent='Draft saved locally.';
+ if(db?.from){try{const {data}=await db.auth.getUser();if(data?.user?.id)await db.from('la_gmail_drafts').insert({user_id:data.user.id,to_addresses:draft.recipient?[draft.recipient]:[],subject:draft.subject,body:draft.body})}catch{}}
 }
 async function laGmailSend(blob){
- if(!laGmailReady())throw Error('Gmail authorisation expired. Reconnect and review the message.');
- const bytes=new Uint8Array(await blob.arrayBuffer());if(bytes.length>34*1024*1024)throw Error('Email exceeds the configured size limit.');
+ if(!laGmailReady())throw Error('Gmail is not connected. Reconnect in Communication Centre.');
+ const bytes=new Uint8Array(await blob.arrayBuffer());if(bytes.length>34*1024*1024)throw Error('Email exceeds the 34 MB server limit.');
  const raw=laMailB64(bytes).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
- const token=laGmailSession.token;
- let res;
- try{res=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({raw}),cache:'no-store'})}
- catch{throw Error('Gmail response not received. Check your Sent folder before retrying; the message may have been accepted.')}
- if(res.status===401){laGmailSession=null;throw Error('Google authorisation expired. Reconnect Gmail.')}
- const data=await res.json().catch(()=>({}));
- if(!res.ok)throw Error('Gmail did not confirm sending (HTTP '+res.status+'). '+(data.error?.message||'Check Gmail settings before retrying.'));
- if(!data.id)throw Error('Gmail returned an unexpected response. Check your Sent folder before retrying.');
+ const idempotencyKey=crypto.randomUUID();
+ const data=await laGmailInvoke('gmail-send',{recipient:laMailState.recipient,subject:laMailState.subject,raw,threadId:laMailState.threadId||undefined,attachmentCount:laMailState.selected.size+laMailState.files.length,idempotencyKey});
  return data.id;
 }

@@ -1,17 +1,57 @@
 # Livingstone Academy Gmail setup
 
-Official sender: livingstonmwaki12@gmail.com.
-The teacher portal uses Google Identity Services' browser token model. No Google password, client secret, refresh token or access token is stored in the repository or database. The public OAuth client ID is saved locally in the teacher's browser, and access tokens are held in memory for the current session.
+Authorized Academy Gmail accounts:
 
-1. Create or select a project in Google Cloud Console.
-2. Enable the Gmail API: https://console.cloud.google.com/apis/library/gmail.googleapis.com
-3. Configure Google Auth Platform branding and External audience (Testing), and add the official sender as a test user.
-4. Configure scopes: https://www.googleapis.com/auth/gmail.send and https://www.googleapis.com/auth/userinfo.email.
-5. Create a Web application OAuth client at https://console.cloud.google.com/auth/clients. Add exactly https://nildaproduction.github.io to Authorized JavaScript origins (no path or trailing slash). No redirect URI is necessary for this popup token flow.
-6. In the authenticated teacher portal, open Communication Centre, expand Google OAuth setup, paste only the public client ID, save, then click Connect Gmail. Authorise the official sender.
-7. Review a message and its attachments and click Send via Gmail. Confirm the recipient and subject. Gmail acceptance is displayed with a message ID. Acceptance is not proof of delivery.
-8. If authorisation expires, reconnect. Disconnect Gmail or log out when finished.
+- `hellolivingstoneacademy@gmail.com`
+- `livingstonmwaki12@gmail.com`
 
-No reading or modification of existing Gmail messages is requested. Draft export remains available without Google authorisation. The application's sender verification checks the Google userinfo email against the official sender. Test the integration with a non-sensitive message before emailing student records. Google verification may be required to move beyond testing. Persistent communication history and protected welcome PDFs are separate features not yet implemented.
+Either account may be connected and used by authorized staff. The connected Gmail address becomes the From address for messages sent through the dashboard.
 
-Official documentation: https://developers.google.com/identity/oauth2/web/guides/use-token-model and https://developers.google.com/workspace/gmail/api/guides/sending.
+Required Edge Function secrets:
+
+- `GMAIL_CLIENT_ID`
+- `GMAIL_CLIENT_SECRET`
+- `GMAIL_SENDER_EMAIL` — preferred login hint, set to `hellolivingstoneacademy@gmail.com`
+- `GMAIL_TOKEN_ENCRYPTION_KEY` — optional dedicated encryption key; if omitted, `GMAIL_CLIENT_SECRET` is used as key material
+
+The Google OAuth redirect URI must be:
+
+`https://gvufphsasaalzzhfjaqt.supabase.co/functions/v1/gmail-auth`
+
+Add this exact Authorized JavaScript origin:
+
+`https://nildaproduction.github.io`
+
+Required scopes:
+
+- `https://www.googleapis.com/auth/gmail.send`
+- `https://www.googleapis.com/auth/gmail.readonly`
+
+Deploy:
+
+```bash
+supabase link --project-ref gvufphsasaalzzhfjaqt
+supabase db push
+supabase functions deploy gmail-auth --no-verify-jwt
+supabase functions deploy gmail-send
+supabase functions deploy gmail-sync
+supabase functions deploy student-registration
+```
+
+Set secrets with the Supabase CLI and never place them in repository files:
+
+```bash
+supabase secrets set GMAIL_CLIENT_ID="..." GMAIL_CLIENT_SECRET="..." GMAIL_SENDER_EMAIL="hellolivingstoneacademy@gmail.com"
+```
+
+After deployment, sign in with either authorized Academy account, open the Communication Centre, and choose **Connect Gmail**. The OAuth state is time-limited and single-use. The refresh token is encrypted in `la_gmail_credentials`; the browser never receives Gmail credentials.
+
+Use **Refresh** or leave the dashboard open for automatic mailbox synchronization. External testing OAuth refresh tokens may expire after seven days and require reconnection.
+
+## Student invitations
+
+The teacher dashboard's **Register student** form creates the Auth invitation through `student-registration`, writes the Academy roster through the authenticated `la_portal` invite action (`name`, `email`, `country`, and `level`), stores the admission number in the server-only invitation table, and sends the activation URL from the connected official Gmail account. This repository does not contain the remote RPC definition, so admission-number support in that RPC cannot be asserted; the integration does not send an unverified `admission_number` argument.
+
+Students follow the single-use link on `student.html`, confirm a new password, and are redirected to their student dashboard. Invitation status becomes **Active** only after Auth reports a confirmed email and a non-empty password hash. The administrator identities receive the administrator role only after Auth confirms their email; staff operations also require server-side staff authorization.
+
+Invitation expiry is taken from expiry metadata returned with the generated Auth link when available; the application does not assume a one-hour lifetime. If Auth does not expose an expiry, it is stored as unknown, the Auth endpoint remains authoritative for link validity, and teachers can resend the invitation. Invitation rows are server-only (RLS enabled and browser grants revoked). Teachers can resend failed or expired invitations from the status list.
