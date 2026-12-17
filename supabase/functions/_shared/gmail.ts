@@ -36,11 +36,15 @@ export async function authorizedRequest(req: Request) {
   if (!response.ok) throw new Error("Invalid or expired session.");
   const user = await response.json();
   if (!user?.id) throw new Error("Invalid session.");
+  if (!isVerifiedSupabaseIdentity(user)) throw new Error("Verify your email address before using administrative operations.");
   return { user, token };
 }
 
+export function isVerifiedSupabaseIdentity(user: any) {
+  return Boolean(user?.email_confirmed_at || user?.confirmed_at);
+}
+
 export async function isAuthorizedStaff(supabaseAdmin: any, user: any, sessionToken?: string) {
-  if (["hellolivingstoneacademy@gmail.com", "livingstonmwaki12@gmail.com"].includes(String(user.email || "").toLowerCase())) return true;
   const { data, error } = await supabaseAdmin
     .from("la_user_roles")
     .select("role")

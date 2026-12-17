@@ -1,5 +1,5 @@
 import { authorizedRequest, corsHeaders, getAdminClient, getValidGmailAccessToken, isAuthorizedStaff, json, OFFICIAL_EMAIL } from "../_shared/gmail.ts";
-import { escapeStudentHtml, isValidStudentEmail } from "../_shared/student-registration.ts";
+import { buildPortalInvitePayload, escapeStudentHtml, getAuthInvitationExpiry, isValidStudentEmail } from "../_shared/student-registration.ts";
 
 const LEVELS = new Set(["A1", "A1-A2", "A2", "B1", "B2", "C1", "C2"]);
 const SITE_URL = "https://nildaproduction.github.io/livingstone-academy-exams";
@@ -25,7 +25,11 @@ async function createInvitationLink(admin: any, email: string, type: "invite" | 
   const url = new URL(`${SITE_URL}/student.html`);
   url.searchParams.set("token_hash", tokenHash);
   url.searchParams.set("type", type);
-  return { url: url.toString(), user: data.user };
+  return {
+    url: url.toString(),
+    user: data.user,
+    expiresAt: getAuthInvitationExpiry(data.properties),
+  };
 }
 
 async function registerAcademyRoster(token: string, student: {
@@ -33,7 +37,6 @@ async function registerAcademyRoster(token: string, student: {
   email: string;
   country: string;
   level: string;
-  admissionNumber: string;
 }) {
   const response = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/la_portal`, {
     method: "POST",
@@ -42,16 +45,7 @@ async function registerAcademyRoster(token: string, student: {
       apikey: Deno.env.get("SUPABASE_ANON_KEY") || "",
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      p_action: "invite",
-      p_data: {
-        name: student.fullName,
-        email: student.email,
-        country: student.country,
-        level: student.level,
-        admission_number: student.admissionNumber,
-      },
-    }),
+    body: JSON.stringify(buildPortalInvitePayload(student)),
   });
   if (!response.ok) throw new Error("The Academy student record could not be created.");
 }
@@ -67,8 +61,8 @@ async function sendWelcome(admin: any, userId: string, name: string, email: stri
   const safeEmail = escapeStudentHtml(email);
   const safeAdmission = escapeStudentHtml(admission);
   const subject = `Welcome to Livingstone Academy | ${admission}`;
-  const plain = `Dear ${name},\n\nWelcome to Livingstone Academy.\n\nYour admission number is ${admission}.\nRegistered email: ${email}\n\nActivate your account and create your personal password here:\n${activationUrl}\n\nThis single-use link expires in one hour. If it expires, contact the Academy to request a new invitation. Do not share the link or your password.\n\nOffice of Administration\nLivingstone Academy\nLearn · Grow · Achieve\n${OFFICIAL_EMAIL}`;
-  const html = `<div style="background:#ded9cc;padding:20px;font:16px/1.6 Arial,sans-serif;color:#34424c"><table role="presentation" style="max-width:620px;margin:auto;background:#eeebe3;border-collapse:collapse;width:100%"><tr><td style="background:#172e45;border-bottom:3px solid #b59a60;padding:26px;text-align:center;color:#f1eadb"><h1 style="font:normal 28px Georgia,serif;margin:0">LIVINGSTONE ACADEMY</h1><p style="color:#d1ba82;margin:6px 0">Office of Administration · Learn · Grow · Achieve</p></td></tr><tr><td style="padding:28px"><h2 style="font:normal 24px Georgia,serif;color:#24394c">Welcome, ${safeName}</h2><p>Your student account is ready. Your admission number is <strong>${safeAdmission}</strong>.</p><p>Registered email: <strong>${safeEmail}</strong></p><p>Create your personal password using this secure, single-use activation link:</p><p><a href="${escapeStudentHtml(activationUrl)}" style="display:inline-block;background:#30495d;color:#f0ece3;padding:13px 20px;text-decoration:none;border-radius:6px;font-weight:bold">Accéder à mon espace élève</a></p><p>This link expires in one hour. If it expires, contact the Academy to request a new invitation. Do not share the link or your password.</p></td></tr><tr><td style="padding:20px;text-align:center;background:#ded9cc;color:#34424c;font-size:13px">LIVINGSTONE ACADEMY<br>Office of Administration · Learn · Grow · Achieve<br>${OFFICIAL_EMAIL}</td></tr></table></div>`;
+  const plain = `Dear ${name},\n\nWelcome to Livingstone Academy.\n\nYour admission number is ${admission}.\nRegistered email: ${email}\n\nActivate your account and create your personal password here:\n${activationUrl}\n\nThis is a secure, single-use activation link. If the link is rejected or expired, contact the Academy to request a new invitation. Do not share the link or your password.\n\nOffice of Administration\nLivingstone Academy\nLearn · Grow · Achieve\n${OFFICIAL_EMAIL}`;
+  const html = `<div style="background:#ded9cc;padding:20px;font:16px/1.6 Arial,sans-serif;color:#34424c"><table role="presentation" style="max-width:620px;margin:auto;background:#eeebe3;border-collapse:collapse;width:100%"><tr><td style="background:#172e45;border-bottom:3px solid #b59a60;padding:26px;text-align:center;color:#f1eadb"><h1 style="font:normal 28px Georgia,serif;margin:0">LIVINGSTONE ACADEMY</h1><p style="color:#d1ba82;margin:6px 0">Office of Administration · Learn · Grow · Achieve</p></td></tr><tr><td style="padding:28px"><h2 style="font:normal 24px Georgia,serif;color:#24394c">Welcome, ${safeName}</h2><p>Your student account is ready. Your admission number is <strong>${safeAdmission}</strong>.</p><p>Registered email: <strong>${safeEmail}</strong></p><p>Create your personal password using this secure, single-use activation link:</p><p><a href="${escapeStudentHtml(activationUrl)}" style="display:inline-block;background:#30495d;color:#f0ece3;padding:13px 20px;text-decoration:none;border-radius:6px;font-weight:bold">Accéder à mon espace élève</a></p><p>If the link is rejected or expired, contact the Academy to request a new invitation. Do not share the link or your password.</p></td></tr><tr><td style="padding:20px;text-align:center;background:#ded9cc;color:#34424c;font-size:13px">LIVINGSTONE ACADEMY<br>Office of Administration · Learn · Grow · Achieve<br>${OFFICIAL_EMAIL}</td></tr></table></div>`;
   const boundary = `la-welcome-${crypto.randomUUID()}`;
   const mime = [
     `From: Livingstone Academy <${OFFICIAL_EMAIL}>`,
@@ -117,6 +111,7 @@ Deno.serve(async (req) => {
         invitations: (data || []).map((item: any) => ({
           ...item,
           expired: item.status === "pending_activation" && !!item.invite_expires_at && Date.parse(item.invite_expires_at) < Date.now(),
+          expiryUnknown: item.status === "pending_activation" && !item.invite_expires_at,
         })),
       });
     }
@@ -129,9 +124,11 @@ Deno.serve(async (req) => {
       if (error || !invitation) throw new Error("Invitation not found.");
       if (invitation.status === "active") throw new Error("This student account is already active.");
       const expired = invitation.invite_expires_at && Date.parse(invitation.invite_expires_at) < Date.now();
-      if (invitation.status !== "invitation_failed" && !expired) throw new Error("The current invitation has not expired.");
+      if (invitation.status !== "invitation_failed" && invitation.invite_expires_at && !expired) {
+        throw new Error("The current invitation has not expired.");
+      }
       const needsAuthAccount = !invitation.auth_user_id;
-      const { url, user: authUser } = await createInvitationLink(
+      const { url, user: authUser, expiresAt } = await createInvitationLink(
         admin,
         invitation.email,
         needsAuthAccount ? "invite" : "recovery",
@@ -142,7 +139,6 @@ Deno.serve(async (req) => {
           email: invitation.email,
           country: invitation.country || "",
           level: invitation.english_level,
-          admissionNumber: invitation.admission_number,
         });
         const { error: linkError } = await admin.from("la_student_invitations")
           .update({ auth_user_id: authUser.id, updated_at: new Date().toISOString() })
@@ -150,7 +146,6 @@ Deno.serve(async (req) => {
         if (linkError) throw new Error("Student account was created but could not be linked to the registration.");
       }
       const sent = await sendWelcome(admin, user.id, invitation.full_name, invitation.email, invitation.admission_number, url);
-      const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
       const { error: updateError } = await admin.from("la_student_invitations").update({
         status: "pending_activation",
         invite_expires_at: expiresAt,
@@ -202,9 +197,9 @@ Deno.serve(async (req) => {
     if (insertError) throw new Error(insertError.code === "23505" ? "A registration already exists for this email." : "Could not save the student registration.");
     invitationId = row.id;
 
-    const { url, user: authUser } = await createInvitationLink(admin, email, "invite");
+    const { url, user: authUser, expiresAt } = await createInvitationLink(admin, email, "invite");
     try {
-      await registerAcademyRoster(token, { fullName, email, country, level, admissionNumber });
+      await registerAcademyRoster(token, { fullName, email, country, level });
     } catch (error) {
       await admin.auth.admin.deleteUser(authUser.id);
       await admin.from("la_student_invitations").delete().eq("id", invitationId);
@@ -213,7 +208,7 @@ Deno.serve(async (req) => {
     }
     const { error: linkError } = await admin.from("la_student_invitations").update({
       auth_user_id: authUser.id,
-      invite_expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      invite_expires_at: expiresAt,
       updated_at: new Date().toISOString(),
     }).eq("id", invitationId);
     if (linkError) throw new Error("Student account was created but the registration record could not be linked.");
