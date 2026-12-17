@@ -1,15 +1,32 @@
+const laLandingHash=new URLSearchParams(location.hash.replace(/^#/,''));let laRecoveryPending=laLandingHash.get('type')==='recovery';let laLandingError=laLandingHash.get('error_code')||laLandingHash.get('error')||new URLSearchParams(location.search).get('error_code');
 const db=supabase.createClient('https://gvufphsasaalzzhfjaqt.supabase.co','sb_publishable_c7ZpZdSvKVksE8nayJGI_A_CIwbWuhz');const role=location.pathname.endsWith('teacher.html')?'teacher':'student',app=document.getElementById('app'),msg=document.getElementById('msg'),el=id=>document.getElementById(id);let userProfile,home,view='',attempt=null,ans={},pos=0,saving=false,reviewId=null,qs=[],pdfRecord=null,pdfExpected={},r=null,LA_READING_PASSAGE='',draft=[],selectedStudent=null;const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const date=x=>x?new Date(x).toLocaleString('fr-FR'):'—';const total=m=>Object.values(m||{}).reduce((a,b)=>a+Number(b),0);const max=q=>(q||[]).reduce((a,b)=>a+Number(b.marks),0);const grade=p=>p>=90?'A+':p>=80?'A':p>=70?'B':p>=60?'C':p>=50?'D':'E';const pct=(m,q)=>max(q)?Math.round(total(m)/max(q)*1000)/10:0;const err=e=>msg.textContent=e?.message||String(e);const clear=()=>msg.textContent='';async function api(a,d={}){let {data,error}=await db.rpc('la_portal',{p_action:a,p_data:d});if(error)throw error;return data}async function run(fn){try{clear();await fn()}catch(e){err(e)}}function button(t,fn,secondary=false){return '<button '+(secondary?'class="secondary"':'')+' onclick="'+fn+'">'+esc(t)+'</button>'}
 el('heading').textContent=role==='teacher'?'Teacher portal / Espace professeur':'Student portal / Espace élève';
-async function boot(){if(role==='student'&&await laConsumeInvitation())return;let {data}=await db.auth.getSession();if(!data.session){login();return}await run(async()=>{userProfile=await api('profile');if(role==='teacher'&&!userProfile.teacher){login('Accès réservé au professeur.');return}if(role==='student'&&userProfile.teacher){login('Utilisez un compte élève distinct.');return}if(role==='student'&&userProfile.activation_required){laShowPasswordSetup(data.session.user.email||'',true);return}el('top').innerHTML='<div class="row"><small>'+esc(userProfile.email)+'</small>'+button('Déconnexion','logout()',true)+'</div>';if(role==='student'&&!userProfile.profile){registerProfile();return}await loadHome()})}
+async function boot(){
+ if(await laConsumeInvitation())return;
+ let {data}=await db.auth.getSession();
+ if(laLandingError){laLandingError=null;laRecoveryPending=false;history.replaceState(null,'',location.pathname);login('Ce lien de réinitialisation a expiré ou a déjà été utilisé. Demandez un nouveau lien.');return}
+ if(!data.session){laRecoveryPending=false;login();return}
+ await run(async()=>{
+ userProfile=await api('profile');
+ if(laRecoveryPending){laShowPasswordSetup(data.session.user.email||'',!!userProfile.activation_required,userProfile.activation_required?'activation':'reset',!!userProfile.teacher);return}
+ if(role==='teacher'&&!userProfile.teacher){login('Accès réservé au professeur.');return}
+ if(role==='student'&&userProfile.teacher){login('Utilisez un compte élève distinct.');return}
+ if(role==='student'&&userProfile.activation_required){laShowPasswordSetup(data.session.user.email||'',true,'activation',false);return}
+ el('top').innerHTML='<div class="row"><small>'+esc(userProfile.email)+'</small>'+button('Déconnexion','logout()',true)+'</div>';
+ if(role==='student'&&!userProfile.profile){registerProfile();return}await loadHome()
+ })
+}
 async function laConsumeInvitation(){
  const params=new URLSearchParams(location.search),tokenHash=params.get('token_hash'),type=params.get('type');
- if(!tokenHash)return false;
- history.replaceState(null,'',location.pathname);
- if(!['invite','recovery'].includes(type)){login('Ce lien d’activation est invalide. Contactez l’Academy.');return true}
+ if(!tokenHash)return false;history.replaceState(null,'',location.pathname);
+ if(!['invite','recovery','email'].includes(type)){login('Ce lien est invalide. Contactez l’Academy.');return true}
  const {data,error}=await db.auth.verifyOtp({token_hash:tokenHash,type});
- if(error||!data?.user){login('Invitation expirée ou déjà utilisée. Demandez une nouvelle invitation à votre professeur.');return true}
- try{const profile=await api('profile');if(profile.teacher){login('Utilisez votre compte élève.');return true}
- laShowPasswordSetup(data.user.email||'',!!profile.activation_required)}catch(e){login('Impossible de vérifier votre invitation. Contactez l’Academy.')}
+ if(error||!data?.user){login('Ce lien a expiré ou a déjà été utilisé. Demandez une nouvelle invitation ou un nouveau lien de réinitialisation.');return true}
+ try{const profile=await api('profile');
+ if(type==='email'&&!profile.activation_required){laRecoveryPending=false;if(profile.teacher&&role==='student'){location.replace('teacher.html');return true}if(!profile.teacher&&role==='teacher'){location.replace('student.html');return true}await boot();return true}
+ laRecoveryPending=type==='recovery';
+ laShowPasswordSetup(data.user.email||'',!!profile.activation_required,profile.activation_required||type==='invite'?'activation':'reset',!!profile.teacher)
+ }catch(e){login('Impossible de vérifier ce lien. Contactez l’Academy.')}
  return true
 }
 async function laRegistrationRPC(action,payload={}){
@@ -17,22 +34,39 @@ async function laRegistrationRPC(action,payload={}){
  if(error){let detail;try{detail=await error.context?.json()}catch{}throw Error(detail?.error||error.message||'Registration service unavailable.')}
  if(data?.error)throw Error(data.error);return data
 }
-function laShowPasswordSetup(email,temporaryRequired=true){
- view='activation';el('top').innerHTML='<div class="row"><small>LIVINGSTONE ACADEMY · ACTIVATION</small>'+button('Déconnexion','logout()',true)+'</div>';
- app.innerHTML='<section><small class="tag">OFFICE OF ADMINISTRATION</small><h2>Activez votre compte élève</h2><p>Choisissez votre mot de passe personnel pour accéder à votre espace.</p><form id="activate-account"><label>Adresse email enregistrée<input type="email" value="'+esc(email)+'" readonly autocomplete="username"></label>'+(temporaryRequired?'<label>Mot de passe temporaire<input id="activation-temporary" type="password" minlength="12" maxlength="64" autocomplete="one-time-code" required></label><small>Utilisez le mot de passe temporaire indiqué dans votre email de bienvenue.</small>':'')+'<label>Nouveau mot de passe (8 caractères minimum)<input id="activation-password" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></label><label>Confirmez le nouveau mot de passe<input id="activation-confirm" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></label><label style="display:flex;gap:8px;align-items:center"><input id="activation-visible" type="checkbox" style="width:auto;margin:0">Afficher les mots de passe</label><button id="activation-submit">Créer mon compte</button></form><p id="activation-status" class="muted" role="status"></p></section>';
+function laShowPasswordSetup(email,temporaryRequired=true,mode='activation',isTeacher=false){
+ view='activation';const reset=mode==='reset';
+ el('top').innerHTML='<div class="row"><small>LIVINGSTONE ACADEMY · '+(reset?'SÉCURITÉ DU COMPTE':'ACTIVATION')+'</small>'+button('Déconnexion','logout()',true)+'</div>';
+ app.innerHTML='<section><small class="tag">OFFICE OF ADMINISTRATION</small><h2>'+(reset?'Réinitialiser votre mot de passe':'Activez votre compte élève')+'</h2><p>'+(reset?'Créez votre nouveau mot de passe pour retrouver l’accès à votre espace.':'Choisissez votre mot de passe personnel pour accéder à votre espace.')+'</p><form id="activate-account"><label>Adresse email enregistrée<input type="email" value="'+esc(email)+'" readonly autocomplete="username"></label>'+(temporaryRequired?'<label>Mot de passe temporaire<input id="activation-temporary" type="password" minlength="12" maxlength="64" autocomplete="one-time-code" required></label><small>Utilisez le mot de passe temporaire indiqué dans votre email de bienvenue.</small>':'')+'<label>Nouveau mot de passe (8 caractères minimum)<input id="activation-password" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></label><label>Confirmez le nouveau mot de passe<input id="activation-confirm" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></label><label style="display:flex;gap:8px;align-items:center"><input id="activation-visible" type="checkbox" style="width:auto;margin:0">Afficher les mots de passe</label><button id="activation-submit">'+(reset?'Enregistrer mon nouveau mot de passe':'Créer mon compte')+'</button></form><p id="activation-status" class="muted" role="status"></p></section>';
  el('activation-visible').onchange=e=>{for(const id of ['activation-password','activation-confirm','activation-temporary'])if(el(id))el(id).type=e.target.checked?'text':'password'};
- el('activate-account').onsubmit=async e=>{e.preventDefault();const status=el('activation-status'),b=el('activation-submit'),password=el('activation-password').value,confirmPassword=el('activation-confirm').value;
+ el('activate-account').onsubmit=async event=>{event.preventDefault();const status=el('activation-status'),b=el('activation-submit'),password=el('activation-password').value,confirmPassword=el('activation-confirm').value;
  if(password!==confirmPassword){status.textContent='Les mots de passe ne correspondent pas.';return}
- if(new TextEncoder().encode(password).length>72){status.textContent='Mot de passe trop long.';return}
- b.disabled=true;status.textContent='Activation de votre compte…';
- try{if(temporaryRequired)await laRegistrationRPC('activate',{temporaryPassword:el('activation-temporary').value,newPassword:password});else{const {error}=await db.auth.updateUser({password});if(error)throw error}
- const {error:loginError}=await db.auth.signInWithPassword({email,password});if(loginError){login('Votre mot de passe a été créé. Connectez-vous avec votre nouveau mot de passe.');return}await boot()
- }catch(e){status.textContent=e.message||'Activation impossible.';b.disabled=false}}
+ if(password.length<8||new TextEncoder().encode(password).length>72){status.textContent='Choisissez un mot de passe entre 8 et 72 octets.';return}
+ const temporary=temporaryRequired?el('activation-temporary').value:'';
+ if(temporaryRequired&&password===temporary){status.textContent='Choisissez un mot de passe personnel différent du mot de passe temporaire.';return}
+ b.disabled=true;status.textContent=reset?'Enregistrement du nouveau mot de passe…':'Activation de votre compte…';
+ try{
+  if(temporaryRequired)await laRegistrationRPC('authorize_activation',{temporaryPassword:temporary});
+  // This metadata selects wording only; it never grants or proves access.
+  try{await db.auth.updateUser({data:{academy_auth_event:mode==='activation'?'activation':'reset'}})}catch{}
+  const {error}=await db.auth.updateUser({password});if(error)throw error;
+  const profile=await api('profile');if(profile.activation_required)throw Error('L’activation n’est pas terminée. Demandez une nouvelle invitation à l’Academy.');
+  // Clear the cosmetic event marker after the notification has been requested.
+  try{await db.auth.updateUser({data:{academy_auth_event:null}})}catch{}
+  laRecoveryPending=false;history.replaceState(null,'',location.pathname);
+  if(!!profile.teacher!== (role==='teacher')){location.replace(profile.teacher?'teacher.html':'student.html');return}
+  await boot()
+ }catch(e){status.textContent=e.message||'Impossible d’enregistrer le mot de passe.';b.disabled=false}}
 }
-async function logout(){if(typeof laGmailDisconnect==='function')laGmailDisconnect();await db.auth.signOut();attempt=null;login()}
-db.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'&&!['login','signup'].includes(view))login('Session expirée. Connectez-vous à nouveau.')});
+async function logout(){laRecoveryPending=false;if(typeof laGmailDisconnect==='function')laGmailDisconnect();await db.auth.signOut();attempt=null;login()}
+db.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY')laRecoveryPending=true;if(event==='SIGNED_OUT'){laRecoveryPending=false;if(!['login','signup'].includes(view))login('Session expirée. Connectez-vous à nouveau.')}});
 function login(note=''){view='login';el('top').innerHTML='';app.innerHTML='<section><h2>'+ (role==='teacher'?'Connexion professeur':'Connexion élève')+'</h2><p class="muted">'+esc(note)+'</p><form id="login"><label>Email<input id="email" type="email" required></label><label>Mot de passe<input id="password" type="password" minlength="6" required></label><button>Se connecter</button></form>'+button('Mot de passe oublié','resetPassword()',true)+(role==='student'?button('Créer mon compte','signup()',true):'')+'</section>';el('login').onsubmit=e=>{e.preventDefault();run(async()=>{let {error}=await db.auth.signInWithPassword({email:el('email').value,password:el('password').value});if(error)throw error;await boot()})}}
-async function resetPassword(){const email=prompt('Adresse email du compte');if(!email)return;await run(async()=>{const {error}=await db.auth.resetPasswordForEmail(email.trim(),{redirectTo:location.origin+location.pathname});if(error)throw error;login('Instructions de récupération envoyées par email.')})}
+function resetPassword(){
+ const previous=el('email')?.value||'';view='resetRequest';el('top').innerHTML='';app.innerHTML='<section><small class="tag">LIVINGSTONE ACADEMY · SÉCURITÉ DU COMPTE</small><h2>Mot de passe oublié ?</h2><p>Indiquez l’adresse email associée à votre compte. Vous recevrez un lien sécurisé pour choisir un nouveau mot de passe.</p><form id="reset-request"><label>Adresse email<input id="reset-email" type="email" autocomplete="email" value="'+esc(previous)+'" required></label><button id="reset-send">Envoyer le lien de réinitialisation</button></form><p id="reset-status" class="muted" role="status"></p>'+button('Retour à la connexion','login()',true)+'</section>';
+ el('reset-request').onsubmit=async event=>{event.preventDefault();const b=el('reset-send'),status=el('reset-status'),email=el('reset-email').value.trim();b.disabled=true;status.textContent='Envoi de la demande…';
+ try{const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});if(error)throw error;status.textContent='Si un compte correspond à cette adresse, vous recevrez un lien de réinitialisation. Vérifiez votre boîte de réception et vos courriers indésirables.'}
+ catch(error){status.textContent='Impossible d’envoyer la demande pour le moment. Réessayez plus tard ou contactez hellolivingstoneacademy@gmail.com.'}finally{b.disabled=false}}
+}
 function signup(){view='signup';app.innerHTML='<section><h2>Créer un compte élève</h2><form id="signup"><label>Email<input id="email" type="email" required></label><label>Mot de passe (8 caractères minimum)<input id="password" type="password" minlength="8" required></label><button>Créer mon compte</button></form>'+button('Retour à la connexion','login()',true)+'</section>';el('signup').onsubmit=e=>{e.preventDefault();run(async()=>{let {data,error}=await db.auth.signUp({email:el('email').value,password:el('password').value,options:{emailRedirectTo:location.origin+location.pathname}});if(error)throw error;if(data.session)await boot();else login('Vérifiez votre boîte email pour confirmer votre compte, puis connectez-vous.')})}}
 function registerProfile(){view='profile';app.innerHTML='<section><h2>Votre profil académique</h2><form id="profile"><label>Nom et prénoms complets<input id="name" value="'+esc(userProfile.roster?.name||'')+'" required></label><label>Pays de résidence<input id="country" value="'+esc(userProfile.roster?.country||'')+'" required></label><button>Enregistrer</button></form></section>';el('profile').onsubmit=e=>{e.preventDefault();run(async()=>{await api('register',{name:el('name').value,country:el('country').value});await boot()})}}
 async function loadHome(){view='home';attempt=null;reviewId=null;pdfRecord=null;home=await api(role==='teacher'?'teacher_home':'student_home');role==='teacher'?teacherHome():studentHome()}

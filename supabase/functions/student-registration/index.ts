@@ -14,6 +14,17 @@ Deno.serve(async(req)=>{
  try {
   const {user,token}=await authorizedRequest(req);admin=await getAdminClient();
   const b=await req.json().catch(()=>({})); 
+  if(b.action==="authorize_activation"){
+   const temporary=String(b.temporaryPassword||"");
+   const {data:row,error:rowErr}=await admin.from("la_student_invitations").select("id,status").eq("auth_user_id",user.id).maybeSingle();
+   if(rowErr||!row)throw Error("Academy invitation not found.");
+   if(row.status==="active")return json(req,{ok:true,alreadyActive:true});
+   const {data:allowed,error:checkErr}=await admin.rpc("la_registration_authorize",{p_user:user.id,p_password:temporary});
+   if(checkErr||!allowed)throw Error("Temporary password incorrect, expired or locked. Ask the Academy for a new invitation.");
+   // The authenticated Supabase Auth updateUser call sets the student's private password
+   // and lets Auth dispatch its enabled password-changed notification.
+   return json(req,{ok:true});
+  }
   if(b.action==="activate"){
    const password=String(b.newPassword||""),temporary=String(b.temporaryPassword||"");
    if(password.length<8||new TextEncoder().encode(password).length>72||password===temporary)throw Error("Choose a different personal password of at least 8 characters (maximum 72 bytes).");
