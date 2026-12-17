@@ -4,6 +4,7 @@
 'use strict';
 let activeRoom=null;
 const E=esc;
+const linkify=value=>String(value??'').split(/(https?:\/\/[^\s<>"']+)/gi).map((part,i)=>{if(i%2===0)return E(part);const url=part.replace(/[.,!?;:)]+$/,'');try{const u=new URL(url);if(!['http:','https:'].includes(u.protocol))return E(part);return '<a target="_blank" rel="noopener noreferrer" href="'+E(u.href)+'">'+E(url)+'</a>'+E(part.slice(url.length))}catch{return E(part)}}).join('');
 const isTeacher=role==='teacher';
 const tr=(en,fr)=>isTeacher?en:fr;
 const when=t=>new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',dateStyle:'medium',timeStyle:'short'}).format(new Date(t));
@@ -37,9 +38,10 @@ class AcademyRoom{
   '<footer class="lac-footer"><span>LIVINGSTONE ACADEMY · '+E(tr('Private learning space','Espace pédagogique privé'))+'</span><span>'+E(tr('Only the assigned student and teacher may enter.','Accès réservé à l’élève concerné et à son professeur.'))+'</span></footer>';
   document.body.appendChild(d);d.addEventListener('click',e=>{const b=e.target.closest('[data-room-action]');if(b)this.action(b).catch(e=>this.feedback(e.message,true))});d.addEventListener('submit',e=>this.form(e));d.addEventListener('cancel',e=>{e.preventDefault();this.close()});
   d.addEventListener('close',()=>{if(!this.closed)this.close()});this.pagehide=()=>this.disposeMedia();window.addEventListener('pagehide',this.pagehide);
-  this.bindBoard();this.tab('chat');this.renderNotes();this.renderHomework();this.renderChat();this.renderFiles();d.showModal();this.setJoinDisabled(true);
+  this.bindBoard();this.tab('chat');this.renderNotes();this.renderHomework();this.renderChat();this.renderFiles();d.showModal();this.setJoinDisabled(true);document.documentElement.classList.add('lac-room-open');
   try{await this.history();if(!this.closed){this.status(this.lesson.status==='reserved'?tr('Private classroom ready','Salle privée prête'):tr('Classroom archive','Archives du cours'));if(this.lesson.status!=='reserved'){this.$('prejoin').hidden=true;this.$('remote-state').textContent=tr('Class ended','Cours terminé')}}}
   catch(e){this.status(tr('Classroom unavailable','Salle indisponible'));this.feedback(e.message,true);this.$('prejoin').hidden=true}finally{this.setJoinDisabled(false)}
+  if(!this.closed&&this.lesson.status==='reserved'&&!this.$('prejoin').hidden)await this.join(true);
  }
  async history(){const h=await roomRPC('history',this.lesson.id);if(this.closed)return;this.lesson={...this.lesson,...h.lesson};this.chat=h.chat||[];this.chatAfter=Number(this.chat.at(-1)?.id||0);this.files=h.files||[];this.fileAfter=Number(this.files.at(-1)?.id||0);this.board=h.board||[];this.revision=Number(h.revision||0);this.renderChat();this.renderFiles();this.drawBoard();this.renderNotes()}
  tab(name){this.activeTab=name;for(const x of ['chat','board','materials']){this.$(x+'-panel').hidden=x!==name;const b=this.d.querySelector('[data-room-action="tab-'+x+'"]');b.setAttribute('aria-pressed',String(x===name));b.classList.toggle('lac-active',x===name)}if(name==='board')this.drawBoard();if(name==='materials')this.refreshHomework().catch(e=>this.feedback(e.message,true))}
@@ -56,7 +58,7 @@ class AcademyRoom{
   if(a==='share'){await this.toggleScreen();return}
   if(a==='hand'){if(this.joined){this.hand=!this.hand;this.renderControls();await this.presence()}return}
   if(a==='play'){await this.$('remote').play();return}
-  if(a==='fullscreen'){const el=this.$('stage');if(document.fullscreenElement)await document.exitFullscreen();else if(el.requestFullscreen)await el.requestFullscreen();return}
+  if(a==='fullscreen'){const el=this.d;if(document.fullscreenElement)await document.exitFullscreen();else if(el.requestFullscreen){try{await el.requestFullscreen()}catch{el.classList.toggle('lac-focus')}}else el.classList.toggle('lac-focus');return}
   if(a==='color'){this.color=b.dataset.color;this.d.querySelectorAll('.lac-swatch').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.color===this.color)));return}
   if(a==='expand-board'){this.d.classList.toggle('lac-board-expanded');return}
   if(a==='clear-board'){if(this.joined&&this.teacher&&confirm('Clear the shared whiteboard for both participants?')){await this.rpc('clear_board');await this.poll()}return}
@@ -115,8 +117,8 @@ class AcademyRoom{
  async poll(){
   if(!this.joined||this.closed||this.pollBusy)return;this.pollBusy=true;const sid=this.session;
   try{const res=await this.rpc('poll',{after_signal:this.signalsAfter,after_chat:this.chatAfter,after_file:this.fileAfter,revision:this.revision});if(!this.joined||sid!==this.session||this.closed)return;
-   if(res.ended){this.stopSession();this.status(tr('The teacher ended the room','Le professeur a fermé la salle'));await this.history();return}
-   this.errors=0;const other=res.partner||null;
+   if(res.ended){this.stopSession();this.close(false);return}
+   this.errors=0;const other=res.partner||null;this.d.classList.toggle('lac-presenting',!!other?.presenting);
    if((other?.session_id||null)!==this.peerId){this.resetPeer();this.peerId=other?.session_id||null;if(this.peerId&&window.RTCPeerConnection){try{await this.makePeer(this.peerId)}catch(e){this.resetPeer();throw e}}}
    if(!other){this.status(tr('Waiting for the other participant','En attente de l’autre participant'));this.$('other-state').textContent=tr('Not joined','Non connecté');this.$('peer-label').textContent='';this.$('remote-state').textContent=tr('Waiting for participant','En attente du participant')}
    else{this.$('other-state').textContent=[tr('In room','Dans la salle'),other.microphone?tr('Mic on','Micro actif'):tr('Mic off','Micro coupé'),other.presenting?tr('Sharing screen','Partage d’écran'):other.camera?tr('Camera on','Caméra active'):tr('Camera off','Caméra coupée')].join(' · ');this.$('peer-label').textContent=other.hand?tr('Participant raised a hand','Le participant a levé la main'):tr('Participant online','Participant connecté');this.$('remote-state').textContent=other.presenting?tr('Sharing screen','Partage d’écran'):other.camera?tr('Connecting video…','Connexion vidéo…'):tr('Camera off','Caméra coupée');this.$('placeholder').hidden=!!(this.remoteStream?.getVideoTracks().length&&(other.camera||other.presenting)&&this.pc?.connectionState==='connected')}
@@ -147,10 +149,10 @@ class AcademyRoom{
  resetPeer(){if(this.pc){this.pc.onconnectionstatechange=null;this.pc.onicecandidate=null;this.pc.ontrack=null;this.pc.close()}this.pc=null;this.remoteStream=null;this.peerId=null;this.iceQueue=[];const v=this.$('remote');if(v)v.srcObject=null;if(this.$('placeholder'))this.$('placeholder').hidden=false}
  disposeMedia(){this.resetPeer();for(const k of ['audio','video']){const t=this.media[k];this.media[k]=null;if(t)t.stop()}const s=this.screen;this.screen=null;if(s)s.stop();this.updateLocal()}
  stopSession(){this.joined=false;this.session=null;this.hand=false;this.startedAt=null;clearTimeout(this.heartbeat);clearInterval(this.timer);this.disposeMedia();this.renderControls();this.$('timer').textContent='00:00';this.$('peer-label').textContent='';this.$('other-state').textContent=tr('Not joined','Non connecté')}
- async leave(end){if(!this.joined){this.close();return}const old=this.session;this.joined=false;clearTimeout(this.heartbeat);clearInterval(this.timer);this.disposeMedia();try{await roomRPC(end?'end':'leave',this.lesson.id,{session_id:old})}catch(e){this.feedback(e.message,true)}finally{this.stopSession();this.status(end?tr('Room ended for all participants','Salle fermée pour tous'):tr('You left the live call','Vous avez quitté l’appel'));await this.history().catch(()=>{})}}
+ async leave(end){if(!this.joined){this.close();return}const old=this.session;this.joined=false;clearTimeout(this.heartbeat);clearInterval(this.timer);this.disposeMedia();try{await roomRPC(end?'end':'leave',this.lesson.id,{session_id:old})}catch(e){this.feedback(e.message,true)}finally{this.stopSession();this.close(false)}}
  async reconnect(){if(!this.joined)return;const old=this.session;this.joined=false;clearTimeout(this.heartbeat);clearInterval(this.timer);this.resetPeer();await roomRPC('leave',this.lesson.id,{session_id:old}).catch(()=>{});this.session=null;await this.join(false)}
- close(sendLeave=true){if(this.closed)return;const old=this.session,was=this.joined;this.closed=true;this.joined=false;this.session=null;clearTimeout(this.heartbeat);clearInterval(this.timer);this.disposeMedia();window.removeEventListener('pagehide',this.pagehide);if(sendLeave&&was&&old)roomRPC('leave',this.lesson.id,{session_id:old}).catch(()=>{});this.d?.close();this.d?.remove();if(activeRoom===this)activeRoom=null;this.opts.onClose?.()}
- renderChat(){const host=this.$('messages');if(!host)return;host.innerHTML=this.chat.length?this.chat.map(m=>'<div class="lac-message '+(m.side===(this.teacher?'teacher':'student')?'lac-own':'')+'"><small>'+E((m.side==='teacher'?'Livingstone Mwakisha':this.lesson.student_name)+' · '+fmtTime(m.created_at))+'</small><p>'+E(m.body)+'</p></div>').join(''):small(tr('No messages yet.','Aucun message pour le moment.'));host.scrollTop=host.scrollHeight}
+ close(sendLeave=true){if(this.closed)return;const old=this.session,was=this.joined;this.closed=true;this.joined=false;this.session=null;clearTimeout(this.heartbeat);clearInterval(this.timer);this.disposeMedia();window.removeEventListener('pagehide',this.pagehide);if(sendLeave&&was&&old)roomRPC('leave',this.lesson.id,{session_id:old}).catch(()=>{});this.d?.close();this.d?.remove();document.documentElement.classList.remove('lac-room-open');if(activeRoom===this)activeRoom=null;this.opts.onClose?.()}
+ renderChat(){const host=this.$('messages');if(!host)return;host.innerHTML=this.chat.length?this.chat.map(m=>'<div class="lac-message '+(m.side===(this.teacher?'teacher':'student')?'lac-own':'')+'"><small>'+E((m.side==='teacher'?'Livingstone Mwakisha':this.lesson.student_name)+' · '+fmtTime(m.created_at))+'</small><p>'+linkify(m.body)+'</p></div>').join(''):small(tr('No messages yet.','Aucun message pour le moment.'));host.scrollTop=host.scrollHeight}
  renderNotes(){const n=this.$('notes');if(!n)return;n.innerHTML=this.teacher?'<textarea data-room-node="note-edit" rows="6" maxlength="40000" placeholder="Write lesson notes…">'+E(this.lesson.notes||'')+'</textarea>'+btn('save-notes','Save notes')+btn('download-notes','Download PDF','secondary'):(this.lesson.notes?'<p class="lac-pre">'+E(this.lesson.notes)+'</p>'+btn('download-notes','Télécharger PDF','secondary'):small('Aucune note de cours publiée.'))}
  async refreshHomework(){if(!this.opts.refreshHomework||this.closed)return;const h=await this.opts.refreshHomework();if(this.closed||!Array.isArray(h))return;if(JSON.stringify(h)!==JSON.stringify(this.homework)){this.homework=h;this.renderHomework()}}
  renderHomework(){
@@ -174,6 +176,16 @@ class AcademyRoom{
  bindBoard(){this.color=colors[0];const canvas=this.$('board'),point=e=>{const r=canvas.getBoundingClientRect();return [Math.round(Math.min(1,Math.max(0,(e.clientX-r.left)/r.width))*10000)/10000,Math.round(Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))*10000)/10000]};canvas.addEventListener('pointerdown',e=>{if(!this.joined)return;canvas.setPointerCapture(e.pointerId);this.draft={points:[point(e)],color:this.color,width:Number(this.$('width').value)};this.drawBoard()});canvas.addEventListener('pointermove',e=>{if(!this.draft)return;if(this.draft.points.length<180)this.draft.points.push(point(e));this.drawBoard()});const finish=async e=>{if(!this.draft)return;const stroke=this.draft;this.draft=null;this.pendingStrokes.push(stroke);this.drawBoard();try{await this.rpc('stroke',stroke);await this.poll()}catch(e){this.feedback(e.message,true)}finally{this.pendingStrokes=this.pendingStrokes.filter(x=>x!==stroke);this.drawBoard()}};canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',()=>{this.draft=null;this.drawBoard()})}
  drawBoard(){const c=this.$('board');if(!c)return;const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);for(const s of [...this.board,...this.pendingStrokes,...(this.draft?[this.draft]:[])]){if(!s.points?.length)continue;ctx.strokeStyle=s.color;ctx.fillStyle=s.color;ctx.lineWidth=Number(s.width)*1.7;ctx.lineCap='round';ctx.lineJoin='round';const [x,y]=s.points[0];ctx.beginPath();ctx.moveTo(x*c.width,y*c.height);for(const [a,b] of s.points.slice(1))ctx.lineTo(a*c.width,b*c.height);if(s.points.length===1){ctx.arc(x*c.width,y*c.height,ctx.lineWidth/2,0,2*Math.PI);ctx.fill()}else ctx.stroke()}}
 }
+const roomStyle=document.createElement('style');roomStyle.textContent=`
+html.lac-room-open{overflow:hidden}
+.la-classroom-dialog{position:fixed;inset:0;margin:0;width:100%;height:100dvh;max-height:none;max-width:none;border:0;border-radius:0;overscroll-behavior:contain;padding-bottom:env(safe-area-inset-bottom)}
+.la-classroom-dialog .lac-header{padding-top:max(10px,env(safe-area-inset-top))}
+.la-classroom-dialog .lac-stage{min-height:0;aspect-ratio:auto;height:clamp(220px,56dvh,760px)}
+.la-classroom-dialog .lac-message a{color:#f4d68c;text-decoration:underline;overflow-wrap:anywhere}
+.la-classroom-dialog.lac-focus .lac-grid{grid-template-columns:1fr}
+.la-classroom-dialog.lac-focus .lac-stage{height:65dvh}
+@media(max-width:820px){.la-classroom-dialog .lac-stage{height:clamp(200px,44dvh,480px)}.la-classroom-dialog .lac-brand img{width:40px;height:40px}.la-classroom-dialog .lac-toolbar{gap:3px;padding:6px}.la-classroom-dialog .lac-toolbar button{flex:1 1 28%;font-size:11px;padding:7px 5px;min-height:36px}.la-classroom-dialog .lac-status-bar{font-size:11px}.la-classroom-dialog .lac-local{width:23%;min-width:74px;right:8px;bottom:8px}.la-classroom-dialog.lac-presenting .lac-stage{height:48dvh}}
+`;document.head.appendChild(roomStyle);
 window.LAClassroom={open:async opts=>{activeRoom?.close();const room=new AcademyRoom(opts);activeRoom=room;await room.show()},close:()=>activeRoom?.close(),active:()=>!!activeRoom};
 db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')activeRoom?.close(false)});
 })();
