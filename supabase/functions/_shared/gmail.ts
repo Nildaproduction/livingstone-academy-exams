@@ -39,7 +39,7 @@ export async function authorizedRequest(req: Request) {
   return { user, token };
 }
 
-export async function isAuthorizedStaff(supabaseAdmin: any, user: any) {
+export async function isAuthorizedStaff(supabaseAdmin: any, user: any, sessionToken?: string) {
   if (["hellolivingstoneacademy@gmail.com", "livingstonmwaki12@gmail.com"].includes(String(user.email || "").toLowerCase())) return true;
   const { data, error } = await supabaseAdmin
     .from("la_user_roles")
@@ -48,7 +48,23 @@ export async function isAuthorizedStaff(supabaseAdmin: any, user: any) {
     .in("role", ["administrator", "teacher"])
     .maybeSingle();
   if (error) throw error;
-  return !!data;
+  if (data) return true;
+  if (!sessionToken) return false;
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  if (!supabaseUrl || !anonKey) throw new Error("Supabase configuration unavailable.");
+  const profileResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/la_portal`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${sessionToken}`,
+      apikey: anonKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ p_action: "profile", p_data: {} }),
+  });
+  if (!profileResponse.ok) throw new Error("Could not verify teacher permissions.");
+  const profile = await profileResponse.json();
+  return profile?.teacher === true;
 }
 
 export function json(req: Request, body: unknown, status = 200) {

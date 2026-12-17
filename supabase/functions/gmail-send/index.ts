@@ -15,8 +15,8 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json(req, { error: "Method not allowed." }, 405);
   try {
     const admin = await getAdminClient();
-    const { user } = await authorizedRequest(req);
-    if (!(await isAuthorizedStaff(admin, user))) return json(req, { error: "Forbidden." }, 403);
+    const { user, token } = await authorizedRequest(req);
+    if (!(await isAuthorizedStaff(admin, user, token))) return json(req, { error: "Forbidden." }, 403);
     const body = await req.json();
     const recipient = String(body.recipient || "").trim();
     const subject = String(body.subject || "").trim();

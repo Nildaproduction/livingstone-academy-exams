@@ -60,8 +60,8 @@ Deno.serve(async (req) => {
     }
 
     if (req.method !== "POST") return json(req, { error: "Method not allowed." }, 405);
-    const { user } = await authorizedRequest(req);
-    if (!(await isAuthorizedStaff(admin, user))) return json(req, { error: "Forbidden." }, 403);
+    const { user, token } = await authorizedRequest(req);
+    if (!(await isAuthorizedStaff(admin, user, token))) return json(req, { error: "Forbidden." }, 403);
     const body = await req.json().catch(() => ({}));
 
     if (body.action === "status") {
