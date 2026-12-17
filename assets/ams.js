@@ -1,0 +1,174 @@
+/* Additive Academic Management System; existing portals and documents are unchanged. */
+(() => {
+'use strict';
+const T=role==='teacher', E=esc;
+const tr=(en,fr)=>T?en:fr;
+const euro=c=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format((c||0)/100);
+const paris=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',dateStyle:'medium',timeStyle:'short'});
+const day=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',dateStyle:'medium'});
+const monthOf=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit'}).format(new Date(d));
+const fmt=d=>d?paris.format(new Date(d))+' (Paris)':'—';
+const nowMonth=()=>monthOf(Date.now());
+const host=()=>document.getElementById('ams-content');
+let tab='overview',data=null,month=nowMonth(),notice='',busy=false;
+function $ (id){return document.getElementById('ams-'+id)}
+async function rpc(action,payload={}){const {data,error}=await db.rpc('la_ams_portal',{p_action:action,p_data:payload});if(error)throw Error(error.message);return data}
+const opts=()=>[...new Map((selectedStudent||[]).filter(s=>s.email).map(s=>[s.email.toLowerCase(),s])).values()].map(s=>'<option value="'+E(s.email.toLowerCase())+'">'+E(s.name)+' · '+E(s.email)+'</option>').join('');
+const studentSelect=()=>'<label>Student<select name="email" required><option value="">Select student</option>'+opts()+'</select></label>';
+const btn=(label,action,id='',secondary=false)=>'<button type="button" class="'+(secondary?'secondary':'')+'" data-ams="'+E(action)+'" data-id="'+E(id)+'">'+E(label)+'</button>';
+const empty=(message)=>'<p class="muted">'+E(message)+'</p>';
+const heading=(title,subtitle='')=>'<div class="ams-title"><h2>'+E(title)+'</h2>'+(subtitle?'<p class="muted">'+E(subtitle)+'</p>':'')+'</div>';
+const labels={reserved:'Réservé',completed:'Terminé',cancelled:'Annulé',absent:'Absent'};
+const statusText=l=>T?l.status:labels[l.status];
+function stat(label,value){return '<div class="ams-stat"><small>'+E(label)+'</small><strong>'+E(value)+'</strong></div>'}
+function showNotice(s,err=false){const n=$('notice');if(n){n.textContent=s;n.className=err?'error':'ams-notice';}}
+function examPercent(){
+ if(T)return null;
+ const rec=[...(home?.attempts||[]).filter(a=>a.released&&!a.practice&&a.submitted_at),...(home?.legacy||[]).filter(a=>a.released&&a.submitted_at)].sort((a,b)=>new Date(b.submitted_at)-new Date(a.submitted_at))[0];
+ if(!rec)return null; const m=rec.questions?max(rec.questions):100;return m?Math.round(100*total(rec.marks)/m):null;
+}
+function ring(label,val,color){const p=val===null?0:Math.max(0,Math.min(100,val));return '<div class="ams-ring-item"><div class="ams-ring" style="--ring:'+color+';--pct:'+p+'%" role="img" aria-label="'+E(label+': '+(val===null?'No data':val+'%'))+'"><span>'+E(val===null?'—':val+'%')+'</span></div><strong>'+E(label)+'</strong></div>'}
+function rings(d){
+ let a=d.lessons.filter(l=>['completed','absent'].includes(l.status)),h=d.homework;
+ return '<div class="ams-rings">'+ring('Résultats',examPercent(),'#eb527c')+ring('Présence',a.length?Math.round(a.filter(l=>l.status==='completed').length/a.length*100):null,'#a5dc69')+ring('Devoirs',h.length?Math.round(h.filter(x=>x.submission).length/h.length*100):null,'#5ecad8')+'</div><small>Dernière note officielle · cours suivis / cours tenus · devoirs rendus / devoirs attribués</small>';
+}
+function mount(){
+ if(document.getElementById('ams-entry'))return;
+ const card=document.createElement('section');card.id='ams-entry';card.className='ams-entry';
+ card.innerHTML='<div class="row"><div><small class="tag">LIVINGSTONE ACADEMY</small><h2>'+tr('Academic Management System','Mon espace de cours')+'</h2><p class="muted">'+tr('Reservations · Finance · Receipts · Homework','Cours réservés · Devoirs · Paiements · Reçus')+'</p></div>'+btn(tr('Open AMS','Ouvrir mon espace'),'open')+'</div><div id="ams-home-rings"></div>';
+ const first=app.querySelector('section');if(first)first.after(card);else app.prepend(card);
+ card.addEventListener('click',e=>{if(e.target.closest('[data-ams="open"]'))open('overview')});
+ if(!T)rpc('home').then(d=>{if(view==='home'&&document.getElementById('ams-home-rings'))document.getElementById('ams-home-rings').innerHTML=rings(d)}).catch(()=>{});
+}
+const originalTeacher=teacherHome, originalStudent=studentHome;
+teacherHome=function(){originalTeacher();mount()};studentHome=function(){originalStudent();mount()};if(view==='home'&&home)mount();
+async function open(next='overview'){
+ view='ams';tab=next; data=null;app.innerHTML='<section class="ams-shell"><div class="row"><div><small class="tag">LIVINGSTONE ACADEMY</small><h2>Academic Management System</h2></div><div>'+btn(tr('Examination Centre','Centre d’examen'),'back','',true)+btn(tr('Refresh','Actualiser'),'refresh','',true)+'</div></div><nav id="ams-nav" aria-label="AMS modules"></nav><p id="ams-notice" role="status" aria-live="polite"></p><div id="ams-content">'+empty(tr('Loading…','Chargement…'))+'</div></section>';
+ const shell=app.querySelector('.ams-shell');shell.addEventListener('click',click);shell.addEventListener('submit',submit);shell.addEventListener('change',change);
+ try{data=await rpc('home');if(view==='ams')render()}catch(e){showNotice(e.message,true)}
+}
+const nav=T?[['overview','Overview'],['reservations','Reservations'],['finance','Finance Centre'],['receipts','Receipts'],['homework','Homework']]:[['overview','Tableau de bord'],['reservations','Calendrier'],['finance','Paiements'],['receipts','Reçus'],['homework','Devoirs']];
+function render(){
+ if(view!=='ams'||!host()||!data)return;
+ $('nav').innerHTML=nav.map(([k,l])=>'<button type="button" data-ams="tab" data-id="'+k+'" class="'+(tab===k?'':'secondary')+'" aria-pressed="'+(tab===k)+'">'+E(l)+'</button>').join('');
+ host().innerHTML=({overview,reservations,finance,receipts,homework})[tab](); 
+}
+function lessonCard(l){
+ const paid=l.paid_at?tr('Paid','Payé'):tr('Unpaid','Non payé');
+ let a='<article class="ams-card"><div class="row"><div><span class="ams-pill">'+E(statusText(l))+'</span><h3>'+E(l.title)+'</h3><small>'+E((T?l.student_name+' · ':'')+fmt(l.starts_at)+' · '+l.duration+' min')+'</small></div><div><b>'+euro(l.amount_cents)+'</b><br><small>'+E(paid)+'</small></div></div>';
+ if(l.meet_url&&l.status==='reserved'&&/^https:\/\/meet\.google\.com\/[a-zA-Z0-9-]+$/.test(l.meet_url))a+='<a class="btn" target="_blank" rel="noopener noreferrer" href="'+E(l.meet_url)+'">'+tr('Join class','Rejoindre le cours')+'</a>';
+ if(T&&l.status==='reserved')a+=btn('Meet link','meet',l.id,true)+(new Date(l.starts_at)<=new Date()?btn('Complete','status-completed',l.id)+btn('Absent','status-absent',l.id,true):'')+(!l.paid_at?btn('Cancel','status-cancelled',l.id,true):'');
+ if(T&&['reserved','completed'].includes(l.status)&&!l.paid_at&&l.amount_cents>0)a+=btn('Confirm payment','pay',l.id);
+ if(l.notes)a+='<details><summary>'+tr('Lesson notes','Notes de cours')+'</summary><p class="ams-pre">'+E(l.notes)+'</p>'+btn(tr('Download notes','Télécharger les notes'),'notes-download',l.id,true)+'</details>';
+ if(T)a+=btn(l.notes?'Edit notes':'Add notes','notes',l.id,true)+(l.notes?btn('Review email','notes-email',l.id,true):'');
+ return a+'</article>';
+}
+function overview(){
+ const lessons=data.lessons,up=lessons.filter(l=>l.status==='reserved').sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at)), hw=data.homework;
+ return heading(tr('Academy overview','Votre apprentissage'))+(T?'<div class="ams-stats">'+stat('Reserved classes',up.length)+stat('Completed classes',lessons.filter(l=>l.status==='completed').length)+stat('Confirmed revenue',euro(lessons.filter(l=>l.paid_at).reduce((s,l)=>s+l.amount_cents,0)))+stat('Awaiting review',hw.filter(h=>h.submission&&!h.submission.released_at).length)+'</div>':rings(data))+'<h3 class="ams-subheading">'+tr('Next classes','Prochains cours')+'</h3>'+(up.slice(0,4).map(lessonCard).join('')||empty(tr('No reserved classes.','Aucun cours réservé.')))+'<h3 class="ams-subheading">'+tr('Homework','Devoirs')+'</h3>'+(hw.slice(0,4).map(homeworkCard).join('')||empty(tr('No homework assigned.','Aucun devoir attribué.')));
+}
+function reservations(){
+ const list=data.lessons.filter(l=>monthOf(l.starts_at)===month).sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at));
+ return heading(tr('Class Reservation Centre','Calendrier des cours'),tr('Schedules are shown in Europe/Paris time.','Horaires affichés en heure de Paris.'))+(T?'<details class="ams-panel" open><summary>Reserve a class</summary><form data-form="reserve">'+studentSelect()+'<label>Class title<input name="title" maxlength="200" value="English lesson" required></label><div class="ams-fields"><label>Date and time (Paris)<input name="starts_at" type="datetime-local" required></label><label>Duration (minutes)<input name="duration" type="number" min="15" max="480" step="15" value="60" required></label><label>Hourly rate (EUR)<input name="rate" type="number" min="0" max="1000" step="0.01" required></label><label>Weekly occurrences<input name="repeats" type="number" min="1" max="12" value="1" required></label></div><label>Google Meet link<input name="meet_url" type="url" placeholder="https://meet.google.com/abc-defg-hij"></label><p class="muted">Create a room in <a href="https://meet.google.com/" target="_blank" rel="noopener noreferrer">Google Meet</a> and paste its link. Students join directly from their reservation.</p><button>Reserve class</button></form></details>':'')+'<label class="ams-month">'+tr('Calendar month','Mois du calendrier')+'<input id="ams-month" type="month" value="'+E(month)+'"></label>'+calendar(list)+(list.map(lessonCard).join('')||empty(tr('No classes this month.','Aucun cours ce mois-ci.')));
+}
+function calendar(list){
+ const [y,m]=month.split('-').map(Number);if(!y||!m)return '';
+ const first=new Date(Date.UTC(y,m-1,1)),offset=(first.getUTCDay()+6)%7,days=new Date(Date.UTC(y,m,0)).getUTCDate();
+ return '<div class="ams-calendar">'+(T?['Mon','Tue','Wed','Thu','Fri','Sat','Sun']:['Lun','Mar','Mer','Jeu','Ven','Sam','Dim']).map(x=>'<small>'+x+'</small>').join('')+Array.from({length:offset},()=>'<div></div>').join('')+Array.from({length:days},(_,i)=>{const d=String(i+1).padStart(2,'0'),n=list.filter(l=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',day:'2-digit'}).format(new Date(l.starts_at))===d).length;return '<div class="ams-day '+(n?'has-class':'')+'"><b>'+(i+1)+'</b>'+(n?'<span>'+n+'</span>':'')+'</div>'}).join('')+'</div>';
+}
+function finance(){
+ const l=data.lessons, paid=l.filter(x=>x.paid_at), outstanding=l.filter(x=>x.status==='completed'&&!x.paid_at), scheduled=l.filter(x=>x.status==='reserved'&&!x.paid_at),sum=a=>a.reduce((s,x)=>s+x.amount_cents,0);
+ return heading(tr('Finance Centre','Mes paiements'),tr('Confirmed payments only; future reservations are not revenue.','Seuls les paiements confirmés sont comptabilisés.'))+'<div class="ams-stats">'+stat(tr('Total confirmed payments','Total payé'),euro(sum(paid)))+stat(tr('Received this month','Payé ce mois'),euro(sum(paid.filter(x=>monthOf(x.paid_at)===nowMonth()))))+stat(tr('Completed, unpaid','Cours terminés à régler'),euro(sum(outstanding)))+stat(tr('Reserved, unpaid','Cours réservés à régler'),euro(sum(scheduled)))+'</div><h3 class="ams-subheading">'+tr('Completed and unpaid','Cours à régler')+'</h3>'+(outstanding.map(lessonCard).join('')||empty(tr('No outstanding completed classes.','Aucun solde pour les cours terminés.')))+'<h3 class="ams-subheading">'+tr('Payment history','Historique des paiements')+'</h3>'+(paid.map(l=>'<article class="ams-card"><div class="row"><div><h3>'+E(l.title)+'</h3><small>'+E((T?l.student_name+' · ':'')+fmt(l.paid_at)+' · '+(l.payment_method||''))+'</small></div><strong>'+euro(l.amount_cents)+'</strong></div></article>').join('')||empty(tr('No confirmed payments.','Aucun paiement confirmé.')));
+}
+function receipts(){
+ return heading(tr('Monthly receipts','Mes reçus'),tr('Issue a numbered receipt for completed, paid lessons. Preview before issuance; review email before sending.','Reçus officiels des cours terminés et payés.'))+(T?'<form class="ams-panel" data-form="receipt">'+studentSelect()+'<label>Lesson month<input name="period" type="month" value="'+E(nowMonth())+'" required></label><label>Parent / payer (optional)<input name="payer" maxlength="200"></label><label>Billing address (optional)<textarea name="address" maxlength="500" rows="2"></textarea></label><button>Review eligible classes</button></form>':'')+'<h3 class="ams-subheading">'+tr('Issued receipts','Reçus émis')+'</h3>'+(data.receipts.map(r=>'<article class="ams-card"><div class="row"><div><h3>'+E(T?r.student_name:r.period.slice(0,7))+'</h3><small>'+E(r.period.slice(0,7)+' · '+r.number)+'</small></div><strong>'+euro(r.total_cents)+'</strong></div><p>'+r.items.length+' '+tr('paid classes','cours payés')+' · '+E(day.format(new Date(r.issued_at)))+'</p>'+btn(tr('Download PDF','Télécharger PDF'),'receipt-pdf',r.id)+(T?btn('Review email','receipt-email',r.id,true):'')+'</article>').join('')||empty(tr('No receipts issued.','Aucun reçu émis.')));
+}
+function homeworkCard(h){
+ let s=h.submission;
+ return '<article class="ams-card"><div class="row"><div><h3>'+E(h.title)+'</h3><small>'+E((T?h.student_name+' · ':'')+(h.term?h.term+' · ':'')+tr('Due ','Pour le ')+fmt(h.due_at))+'</small></div><span class="ams-pill">'+E(s?(s.released_at?tr('Released','Note publiée'):tr('Submitted','Rendu')):tr('Assigned','À faire'))+'</span></div>'+(h.instructions?'<p class="ams-pre">'+E(h.instructions)+'</p>':'')+btn(tr('Download homework','Télécharger le devoir'),'hw-pdf',h.id,true)+(T?btn('Review email','hw-email',h.id,true):'')+(s?.released_at?'<p><strong>'+s.final_mark+' / 100</strong></p><p class="ams-pre">'+E(s.feedback)+'</p>':'')+(T&&s&&!s.released_at?btn('Review & release','hw-review',h.id):'')+(!T&&!s?btn('Faire le devoir','hw-submit',h.id):'')+(s?.attachment?btn(tr('Download submission','Télécharger le fichier rendu'),'hw-file',h.id,true):'')+'</article>';
+}
+function homework(){
+ const h=data.homework;let html=heading(tr('Homework Centre','Mes devoirs'),tr('Exact-answer questions are marked automatically. Review every grade before releasing it.','Les notes sont publiées après validation du professeur.'));
+ if(T)html+='<details class="ams-panel" open><summary>Assign homework</summary><form data-form="assign">'+studentSelect()+'<label>Title<input name="title" maxlength="200" required></label><div class="ams-fields"><label>Deadline (Paris)<input name="due_at" type="datetime-local" required></label><label>Term / academic period<input name="term" maxlength="80" placeholder="2026–2027 · Term 1"></label></div><label>Instructions / marking scheme for uploaded work<textarea name="instructions" maxlength="40000" rows="5" required></textarea></label><label>Online questions (one per line, question | exact answer)<textarea name="questions" rows="5" placeholder="What is the plural of child? | children"></textarea></label><small>Leave questions empty for file-only homework. Online questions carry equal weight; uploaded work is reviewed manually.</small><button>Assign homework</button></form></details>';
+ if(!T){const released=h.filter(x=>x.submission?.released_at);const terms=[...new Set(released.map(x=>x.term||'Non classé'))];if(terms.length)html+='<div class="ams-stats">'+terms.map(t=>{const a=released.filter(x=>(x.term||'Non classé')===t);return stat('Moyenne devoirs · '+t,Math.round(a.reduce((n,x)=>n+x.submission.final_mark,0)/a.length)+' / 100')}).join('')+'</div>'}
+ return html+(h.map(homeworkCard).join('')||empty(tr('No homework assigned.','Aucun devoir attribué.')));
+}
+function modal(title,body){document.getElementById('ams-dialog')?.remove();const d=document.createElement('dialog');d.id='ams-dialog';d.className='ams-dialog';d.innerHTML='<div class="row"><h2>'+E(title)+'</h2><button type="button" class="secondary" data-ams="close" aria-label="Close">×</button></div><p id="ams-dialog-error" role="alert" class="error"></p>'+body;document.body.appendChild(d);d.addEventListener('click',click);d.addEventListener('submit',submit);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();return d}
+const closeModal=()=>document.getElementById('ams-dialog')?.close();
+function form(action,fields,id=''){return '<form data-form="'+action+'" data-id="'+E(id)+'">'+fields+'<button>'+tr('Save','Envoyer')+'</button></form>'}
+function parisISO(s){
+ if(!s)throw Error('Choose a date and time.');
+ // Resolve local Paris civil time to a UTC instant, including seasonal offset.
+ let initial=Date.parse(s+':00Z');if(!Number.isFinite(initial))throw Error('Invalid date.');
+ const f=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ for(let i=0;i<3;i++){const z=f.format(new Date(initial)).replace(' ','T');const delta=Date.parse(s+':00Z')-Date.parse(z+':00Z');if(!delta)return new Date(initial).toISOString();initial+=delta}
+ throw Error('This time is not available in Paris due to a clock change.');
+}
+async function refresh(message=''){data=await rpc('home');if(view==='ams'){closeModal();render();showNotice(message)}}
+async function task(fn){if(busy)return;busy=true;try{await fn()}catch(e){const target=$('dialog-error');if(target)target.textContent=e.message;else showNotice(e.message,true)}finally{busy=false}}
+async function change(e){if(e.target.id==='ams-month'){month=e.target.value;render()}if(e.target.id==='ams-note-file'&&e.target.files[0]){try{if(e.target.files[0].size>40000)throw Error('Text file exceeds 40 KB.');$('note-text').value=await e.target.files[0].text()}catch(x){$('dialog-error').textContent=x.message}}}
+async function click(e){
+ const b=e.target.closest('[data-ams]');if(!b)return;const action=b.dataset.ams,id=b.dataset.id,l=data?.lessons.find(x=>x.id===id),r=data?.receipts.find(x=>x.id===id),h=data?.homework.find(x=>x.id===id);
+ if(action==='close'){closeModal();return}
+ if(action==='back'){closeModal();data=null;await run(loadHome);return}
+ if(action==='tab'){tab=id;render();return}
+ if(action==='refresh'){await task(()=>refresh(''));return}
+ if(action==='pay'&&l){modal('Confirm payment','<p>'+E(l.student_name)+' · '+euro(l.amount_cents)+'</p><p>Confirm only after funds are received. A lesson can be paid once.</p>'+form('pay','<label>Method<select name="method"><option>Bank transfer</option><option>Cash</option><option>Card</option><option>Other</option></select></label><label>Reference (optional)<input name="reference" maxlength="150"></label><label class="ams-check"><input type="checkbox" required> I confirm this payment was received.</label>',id));return}
+ if(action.startsWith('status-')&&l){const status=action.slice(7);if(confirm('Mark this class as '+status+'?'))await task(async()=>{await rpc('status',{id,status});await refresh('Class updated.')});return}
+ if(action==='meet'&&l){modal('Google Meet room',form('meet','<label>Meet link<input name="meet_url" type="url" value="'+E(l.meet_url)+'" placeholder="https://meet.google.com/abc-defg-hij"></label>',id));return}
+ if(action==='notes'&&l){const d=modal('Lesson notes',form('notes','<label>Notes<textarea id="ams-note-text" name="notes" maxlength="40000" rows="10">'+E(l.notes)+'</textarea></label><label>Import a text file<input id="ams-note-file" type="file" accept=".txt,text/plain"></label>',id));d.addEventListener('change',change);return}
+ if(action==='hw-submit'&&h){modal(h.title,form('hw-submit','<p class="ams-pre">'+E(h.instructions)+'</p>'+h.questions.map((q,i)=>'<label>'+E((i+1)+'. '+q.prompt)+'<textarea name="q'+i+'" rows="2" maxlength="3000" required></textarea></label>').join('')+'<label>Fichier de devoir (PDF, JPG, PNG ou TXT · 5 Mo maximum)<input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.txt" '+(!h.questions.length?'required':'')+'></label><p>Le professeur vérifiera le devoir avant de publier votre note.</p>',id));return}
+ if(action==='hw-review'&&h){const s=h.submission;modal('Review homework','<p>'+E(h.student_name)+' · '+E(h.title)+'</p><p>Suggested online mark: '+E(s.suggested??'Manual assessment required')+'</p>'+h.questions.map((q,i)=>'<div class="ams-panel"><b>'+E(q.prompt)+'</b><p>Student: '+E(s.answers[i]||'—')+'</p><p>Expected: '+E(q.answer)+'</p></div>').join('')+(s.attachment?btn('Download uploaded homework','hw-file',id,true):'')+form('review','<label>Final mark / 100<input name="mark" type="number" min="0" max="100" value="'+E(s.final_mark??s.suggested??'')+'" required></label><label>Teacher feedback<textarea name="feedback" maxlength="4000" rows="5" required>'+E(s.feedback||'')+'</textarea></label><label class="ams-check"><input name="release" type="checkbox"> Release this grade to the student</label>',id));return}
+ await task(async()=>{
+  if(action==='receipt-pdf'&&r){(await receiptPDF(r)).save(r.number+'.pdf')}
+  else if(action==='receipt-email'&&r){const pdf=await receiptPDF(r);emailDraft(r.email,r.student_name,'Reçu de paiement · '+r.period.slice(0,7),'Reçu de paiement','Bonjour,\n\nVeuillez trouver ci-joint le reçu des cours d’anglais terminés et réglés pour la période '+r.period.slice(0,7)+'. Montant reçu : '+euro(r.total_cents)+'.\n\nMerci pour votre confiance.',pdf,r.number+'.pdf')}
+  else if(action==='notes-download'&&l){(await notesPDF(l)).save('Livingstone_Academy_Notes.pdf')}
+  else if(action==='notes-email'&&l){const pdf=await notesPDF(l);const assignments=data.homework.filter(h=>h.email===l.email&&!h.submission);emailDraft(l.email,l.student_name,'Notes du cours · '+l.title,'Notes de cours','Bonjour,\n\nVoici les notes de votre cours. Retrouvez vos devoirs dans votre espace élève : '+location.origin+location.pathname.replace('teacher.html','student.html'),pdf,'Livingstone_Academy_Notes.pdf');for(const a of assignments.slice(0,10)){const doc=await homeworkPDF(a);laMailState.files.push(new File([doc.output('blob')],'Homework_'+a.id.slice(0,8)+'.pdf',{type:'application/pdf'}))}laMailAttachments();laMailRenderPreview()}
+  else if(action==='hw-pdf'&&h){(await homeworkPDF(h)).save('Livingstone_Academy_Homework.pdf')}
+  else if(action==='hw-email'&&h){emailDraft(h.email,h.student_name,'Devoir · '+h.title,'Nouveau devoir','Bonjour,\n\nVeuillez trouver votre devoir en pièce jointe. Date limite : '+fmt(h.due_at)+'. Vous pouvez répondre en ligne ou déposer votre travail dans votre espace élève : '+location.origin+location.pathname.replace('teacher.html','student.html'),await homeworkPDF(h),'Livingstone_Academy_Homework.pdf')}
+  else if(action==='hw-file'&&h?.submission?.attachment){const {data:blob,error}=await db.storage.from('la-ams-homework').download(h.submission.attachment);if(error)throw error;const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=h.submission.attachment.split('/').pop();a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+ });
+}
+async function submit(e){
+ const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const action=f.dataset.form,id=f.dataset.id,fd=new FormData(f),v=Object.fromEntries(fd);await task(async()=>{
+ if(action==='reserve'){await rpc('reserve',{...v,starts_at:parisISO(v.starts_at),duration:Number(v.duration),rate_cents:Math.round(Number(v.rate)*100),repeats:Number(v.repeats)});await refresh('Reservation saved.')}
+ else if(action==='pay'){await rpc('pay',{id,method:v.method,reference:v.reference});await refresh('Payment confirmed. Finance updated.')}
+ else if(action==='meet'||action==='notes'){await rpc(action,{id,...v});await refresh('Saved.')}
+ else if(action==='receipt'){
+  const already=new Set(data.receipts.flatMap(r=>r.items.map(i=>i.id))),ls=data.lessons.filter(l=>l.email===v.email&&l.status==='completed'&&l.paid_at&&monthOf(l.starts_at)===v.period&&!already.has(l.id));
+  if(!ls.length)throw Error('No unreceipted completed and paid lessons in this month.');
+  const total=ls.reduce((s,l)=>s+l.amount_cents,0);modal('Review monthly receipt','<p>'+E(ls[0].student_name)+' · '+E(v.period)+'</p>'+ls.map(l=>'<div class="row"><span>'+E(day.format(new Date(l.starts_at))+' · '+l.title+' · '+l.duration+' min')+'</span><b>'+euro(l.amount_cents)+'</b></div>').join('')+'<hr><h3>Total paid: '+euro(total)+'</h3><p>Issuance creates an official numbered record and makes the PDF available in the student account. It does not send email yet.</p>'+form('issue','<input type="hidden" name="email" value="'+E(v.email)+'"><input type="hidden" name="period" value="'+E(v.period)+'"><input type="hidden" name="payer" value="'+E(v.payer)+'"><input type="hidden" name="address" value="'+E(v.address)+'"><label class="ams-check"><input type="checkbox" required> I approve this receipt.</label>'));
+ }
+ else if(action==='issue'){await rpc('receipt',{...v,period:v.period+'-01'});await refresh('Official receipt issued. Review the email when ready.')}
+ else if(action==='assign'){const questions=v.questions.split(/\r?\n/).filter(x=>x.trim()).map(x=>{const j=x.lastIndexOf('|');if(j<1||!x.slice(j+1).trim())throw Error('Each question needs a | and an expected answer.');return{prompt:x.slice(0,j).trim(),answer:x.slice(j+1).trim()}});await rpc('assign',{...v,due_at:parisISO(v.due_at),questions});await refresh('Homework assigned. Review email to notify the student.')}
+ else if(action==='hw-submit'){
+  const h=data.homework.find(h=>h.id===id),answers=Object.fromEntries(h.questions.map((q,i)=>[i,v['q'+i]||'']));let attachment=null;
+  const file=fd.get('file');if(file?.size){if(file.size>5242880||!['application/pdf','image/jpeg','image/png','text/plain'].includes(file.type))throw Error('Fichier non accepté. PDF, JPG, PNG ou TXT, 5 Mo maximum.');const {data:session}=await db.auth.getSession();const uid=session.session?.user.id;if(!uid)throw Error('Sign in again.');attachment=uid+'/'+id+'/'+crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9_.-]/g,'_');const {error}=await db.storage.from('la-ams-homework').upload(attachment,file,{upsert:false});if(error)throw error}
+  await rpc('submit',{id,answers,attachment});await refresh('Devoir rendu. La note sera publiée après validation.');
+ }
+ else if(action==='review'){await rpc('review',{id,mark:Number(v.mark),feedback:v.feedback,release:fd.has('release')});await refresh(fd.has('release')?'Grade released.':'Review saved as draft.')}
+ });
+}
+async function notesPDF(l){return laBrandedPDF({title:'Notes de cours',subtitle:fmt(l.starts_at),student:l.student_name,blocks:[{heading:l.title,lines:[l.notes]}],save:false})}
+async function homeworkPDF(h){return laBrandedPDF({title:'Devoir / Homework',student:h.student_name,subtitle:h.term||'English programme',blocks:[{heading:h.title,lines:['Date limite : '+fmt(h.due_at),h.instructions]},...h.questions.map((q,i)=>({heading:(i+1)+'. '+q.prompt,answerLines:2}))],save:false})}
+async function receiptPDF(r){
+ const logo=await laLogo(),d=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),C=LA_COLORS;let y;
+ const text=(s,x,z,size=10,bold=false,align='left')=>{d.setTextColor(...C.navy);d.setFont('helvetica',bold?'bold':'normal');d.setFontSize(size);d.text(String(s),x,z,{align})};
+ const header=()=>{d.setFillColor(...C.navy);d.rect(0,0,210,38,'F');d.setFillColor(...C.gold);d.rect(0,38,210,1,'F');d.addImage(logo,'PNG',14,6,25,25);d.setTextColor(...C.white);d.setFont('times','bold');d.setFontSize(14);d.text('LIVINGSTONE ACADEMY',46,14);d.setFontSize(19);d.text('REÇU DE PAIEMENT',46,24);d.setFont('helvetica','normal');d.setFontSize(9);d.text('hellolivingstoneacademy@gmail.com',46,31);y=48};
+ const line=(s,bold=false)=>{d.setFontSize(10);for(const part of d.splitTextToSize(String(s),180)){if(y>272){d.addPage();header()}text(part,15,y,10,bold);y+=5.5}};
+ const tableHead=()=>{d.setFillColor(...C.cream);d.rect(15,y-4,180,9,'F');text('Date / Cours',17,y+1,9,true);text('Durée',131,y+1,9,true,'right');text('P.U. EUR',159,y+1,9,true,'right');text('Total EUR',193,y+1,9,true,'right');y+=11};
+ d.setProperties({title:'Reçu de paiement '+r.number,author:'Livingstone Academy'});header();line('Référence : '+r.number,true);line('Émis le : '+day.format(new Date(r.issued_at)));line('Période : '+r.period.slice(0,7));line('Élève : '+r.student_name,true);line('Payeur : '+r.payer);line('Email : '+r.email);if(r.address)line('Adresse : '+r.address);y+=5;tableHead();
+ const amount=c=>(c/100).toFixed(2).replace('.',',');
+ for(const l of r.items){const title=d.splitTextToSize(day.format(new Date(l.starts_at))+' · '+l.title,103),height=Math.max(11,title.length*5+3);if(y+height>262){d.addPage();header();tableHead()}title.forEach((s,i)=>text(s,17,y+i*5,9));text(String(l.duration)+' min',131,y,9,false,'right');text(amount(l.rate_cents),159,y,9,false,'right');text(amount(l.amount_cents),193,y,9,false,'right');y+=height;d.setDrawColor(...C.line);d.line(15,y-4,195,y-4)}
+ if(y>240){d.addPage();header()}y+=6;line('Total réglé : '+amount(r.total_cents)+' EUR',true);line('Solde de ces cours : 0,00 EUR');line('Statut : PAYÉ',true);y+=4;line('Merci pour votre confiance.');line('Livingstone Mwakisha · Administration');
+ for(let i=1;i<=d.getNumberOfPages();i++){d.setPage(i);d.setDrawColor(...C.gold);d.line(15,283,195,283);text('LIVINGSTONE ACADEMY · DOCUMENT DE PAIEMENT',15,289,8);text(i+' / '+d.getNumberOfPages(),195,289,8,false,'right')}
+ return d;
+}
+function emailDraft(email,name,subject,title,body,pdf,filename){
+ if(!T||typeof laOpenMail!=='function')throw Error('Communication Centre unavailable.');
+ laOpenMail('general',{email,name});const d=document.getElementById('la-mail-dialog');
+ for(const [key,value] of Object.entries({'la-mail-subject':subject,'la-mail-heading':title,'la-mail-body':body})){const field=document.getElementById(key);field.value=value;field.dispatchEvent(new Event('input'))}
+ document.getElementById('la-mail-to').readOnly=true;document.getElementById('la-mail-type').disabled=true;document.getElementById('la-mail-name').readOnly=true;
+ laMailState.files.push(new File([pdf.output('blob')],filename,{type:'application/pdf'}));laMailAttachments();laMailRenderPreview();
+}
+})();
