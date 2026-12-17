@@ -1,245 +1,68 @@
-import { authorizedRequest, corsHeaders, getAdminClient, getValidGmailAccessToken, isAuthorizedStaff, json, OFFICIAL_EMAIL } from "../_shared/gmail.ts";
-import { buildPortalInvitePayload, escapeStudentHtml, getAuthInvitationExpiry, isValidStudentEmail } from "../_shared/student-registration.ts";
-
-const LEVELS = new Set(["A1", "A1-A2", "A2", "B1", "B2", "C1", "C2"]);
-const SITE_URL = "https://nildaproduction.github.io/livingstone-academy-exams";
-
-function base64Url(value: string) {
-  const bytes = new TextEncoder().encode(value);
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+import { authorizedRequest, corsHeaders, getAdminClient, json } from "../_shared/gmail.ts";
+import { buildPortalInvitePayload, getAuthInvitationExpiry, isValidStudentEmail } from "../_shared/student-registration.ts";
+const SITE="https://nildaproduction.github.io/livingstone-academy-exams/student.html";
+const LEVELS=new Set(["A1","A1-A2","A2","B1","B2","C1","C2"]);
+const FIELDS="id,auth_user_id,full_name,email,country,english_level,admission_number,status,invite_expires_at,last_email_at,failure_reason,created_at";
+async function portal(token:string,action:string,data:unknown={}){
+ const res=await fetch(Deno.env.get("SUPABASE_URL")+"/rest/v1/rpc/la_portal",{method:"POST",headers:{Authorization:"Bearer "+token,apikey:Deno.env.get("SUPABASE_ANON_KEY")||"","Content-Type":"application/json"},body:JSON.stringify({p_action:action,p_data:data})});
+ if(!res.ok)throw Error("Academy portal authorization or record update failed.");return await res.json();
 }
-
-async function createInvitationLink(admin: any, email: string, type: "invite" | "recovery") {
-  const { data, error } = await admin.auth.admin.generateLink({
-    type,
-    email,
-  });
-  if (error || !data?.properties?.hashed_token || !data?.user?.id) {
-    throw new Error(type === "invite"
-      ? "Could not create the student account. This email may already have an account."
-      : "Could not renew the activation link.");
+Deno.serve(async(req)=>{
+ if(req.method==="OPTIONS")return new Response(null,{headers:corsHeaders(req.headers.get("origin")||"")});
+ if(req.method!=="POST")return json(req,{error:"Method not allowed."},405);
+ let invitationId:string|null=null;let admin:any;
+ try {
+  const {user,token}=await authorizedRequest(req);admin=await getAdminClient();
+  const b=await req.json().catch(()=>({})); 
+  if(b.action==="activate"){
+   const password=String(b.newPassword||""),temporary=String(b.temporaryPassword||"");
+   if(password.length<8||new TextEncoder().encode(password).length>72||password===temporary)throw Error("Choose a different personal password of at least 8 characters (maximum 72 bytes).");
+   const {data:row,error:rowErr}=await admin.from("la_student_invitations").select("id,status").eq("auth_user_id",user.id).maybeSingle();
+   if(rowErr||!row)throw Error("Academy invitation not found.");
+   if(row.status==="active")return json(req,{ok:true,alreadyActive:true});
+   const {data:allowed,error:checkErr}=await admin.rpc("la_registration_authorize",{p_user:user.id,p_password:temporary});
+   if(checkErr||!allowed)throw Error("Temporary password incorrect, expired or locked. Ask the Academy for a new invitation.");
+   const {error}=await admin.auth.admin.updateUserById(user.id,{password});
+   if(error)throw Error("Could not set your personal password. Choose another password and try again.");
+   const {data:after}=await admin.from("la_student_invitations").select("status").eq("id",row.id).single();
+   if(after?.status!=="active")throw Error("Activation not completed. Contact the Academy.");
+   return json(req,{ok:true});
   }
-  const tokenHash = data.properties.hashed_token;
-  const url = new URL(`${SITE_URL}/student.html`);
-  url.searchParams.set("token_hash", tokenHash);
-  url.searchParams.set("type", type);
-  return {
-    url: url.toString(),
-    user: data.user,
-    expiresAt: getAuthInvitationExpiry(data.properties),
-  };
-}
-
-async function registerAcademyRoster(token: string, student: {
-  fullName: string;
-  email: string;
-  country: string;
-  level: string;
-}) {
-  const response = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/la_portal`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      apikey: Deno.env.get("SUPABASE_ANON_KEY") || "",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(buildPortalInvitePayload(student)),
-  });
-  if (!response.ok) throw new Error("The Academy student record could not be created.");
-}
-
-async function sendWelcome(admin: any, userId: string, name: string, email: string, admission: string, activationUrl: string) {
-  const { data: credential, error } = await admin.from("la_gmail_credentials")
-    .select("gmail_email").eq("user_id", userId).maybeSingle();
-  if (error || !credential || credential.gmail_email.toLowerCase() !== OFFICIAL_EMAIL) {
-    throw new Error(`Connect ${OFFICIAL_EMAIL} in Communication Centre before sending invitations.`);
+  if((await portal(token,"profile"))?.teacher!==true)return json(req,{error:"Teacher permission required."},403);
+  if(b.action==="list"){
+   const {data,error}=await admin.from("la_student_invitations").select(FIELDS).eq("created_by",user.id).order("created_at",{ascending:false}).limit(200);
+   if(error)throw Error("Could not load invitations.");
+   return json(req,{invitations:(data||[]).map((x:any)=>({...x,expired:x.status!=="active"&&Date.parse(x.invite_expires_at)<Date.now()}))});
   }
-  const accessToken = await getValidGmailAccessToken(admin, userId);
-  const safeName = escapeStudentHtml(name);
-  const safeEmail = escapeStudentHtml(email);
-  const safeAdmission = escapeStudentHtml(admission);
-  const subject = `Welcome to Livingstone Academy | ${admission}`;
-  const plain = `Dear ${name},\n\nWelcome to Livingstone Academy.\n\nYour admission number is ${admission}.\nRegistered email: ${email}\n\nActivate your account and create your personal password here:\n${activationUrl}\n\nThis is a secure, single-use activation link. If the link is rejected or expired, contact the Academy to request a new invitation. Do not share the link or your password.\n\nOffice of Administration\nLivingstone Academy\nLearn · Grow · Achieve\n${OFFICIAL_EMAIL}`;
-  const html = `<div style="background:#ded9cc;padding:20px;font:16px/1.6 Arial,sans-serif;color:#34424c"><table role="presentation" style="max-width:620px;margin:auto;background:#eeebe3;border-collapse:collapse;width:100%"><tr><td style="background:#172e45;border-bottom:3px solid #b59a60;padding:26px;text-align:center;color:#f1eadb"><h1 style="font:normal 28px Georgia,serif;margin:0">LIVINGSTONE ACADEMY</h1><p style="color:#d1ba82;margin:6px 0">Office of Administration · Learn · Grow · Achieve</p></td></tr><tr><td style="padding:28px"><h2 style="font:normal 24px Georgia,serif;color:#24394c">Welcome, ${safeName}</h2><p>Your student account is ready. Your admission number is <strong>${safeAdmission}</strong>.</p><p>Registered email: <strong>${safeEmail}</strong></p><p>Create your personal password using this secure, single-use activation link:</p><p><a href="${escapeStudentHtml(activationUrl)}" style="display:inline-block;background:#30495d;color:#f0ece3;padding:13px 20px;text-decoration:none;border-radius:6px;font-weight:bold">Accéder à mon espace élève</a></p><p>If the link is rejected or expired, contact the Academy to request a new invitation. Do not share the link or your password.</p></td></tr><tr><td style="padding:20px;text-align:center;background:#ded9cc;color:#34424c;font-size:13px">LIVINGSTONE ACADEMY<br>Office of Administration · Learn · Grow · Achieve<br>${OFFICIAL_EMAIL}</td></tr></table></div>`;
-  const boundary = `la-welcome-${crypto.randomUUID()}`;
-  const mime = [
-    `From: Livingstone Academy <${OFFICIAL_EMAIL}>`,
-    `To: ${email}`,
-    `Subject: =?UTF-8?B?${btoa(unescape(encodeURIComponent(subject)))}?=`,
-    "MIME-Version: 1.0",
-    `Content-Type: multipart/alternative; boundary="${boundary}"`,
-    "",
-    `--${boundary}`,
-    "Content-Type: text/plain; charset=UTF-8",
-    "Content-Transfer-Encoding: base64",
-    "",
-    btoa(unescape(encodeURIComponent(plain))),
-    `--${boundary}`,
-    "Content-Type: text/html; charset=UTF-8",
-    "Content-Transfer-Encoding: base64",
-    "",
-    btoa(unescape(encodeURIComponent(html))),
-    `--${boundary}--`,
-    "",
-  ].join("\r\n");
-  const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ raw: base64Url(mime) }),
-  });
-  if (!response.ok) throw new Error(`Gmail could not deliver the invitation (HTTP ${response.status}).`);
-  const result = await response.json();
-  if (!result.id) throw new Error("Gmail did not confirm the invitation email.");
-  return { id: result.id, threadId: result.threadId };
-}
-
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders(req.headers.get("origin") || "") });
-  if (req.method !== "POST") return json(req, { error: "Method not allowed." }, 405);
-  const admin = await getAdminClient();
-  let invitationId: string | null = null;
-  try {
-    const { user, token } = await authorizedRequest(req);
-    if (!(await isAuthorizedStaff(admin, user, token))) return json(req, { error: "Administrative permission required." }, 403);
-    const body = await req.json().catch(() => ({}));
-    if (body.action === "list") {
-      const { data, error } = await admin.from("la_student_invitations").select("*").order("created_at", { ascending: false }).limit(200);
-      if (error) throw new Error("Could not load student invitations.");
-      return json(req, {
-        invitations: (data || []).map((item: any) => ({
-          ...item,
-          expired: item.status === "pending_activation" && !!item.invite_expires_at && Date.parse(item.invite_expires_at) < Date.now(),
-          expiryUnknown: item.status === "pending_activation" && !item.invite_expires_at,
-        })),
-      });
-    }
-
-    const email = String(body.email || "").trim().toLowerCase();
-    if (body.action === "resend") {
-      invitationId = String(body.invitationId || "");
-      const { data: invitation, error } = await admin.from("la_student_invitations")
-        .select("*").eq("id", invitationId).maybeSingle();
-      if (error || !invitation) throw new Error("Invitation not found.");
-      if (invitation.status === "active") throw new Error("This student account is already active.");
-      const expired = invitation.invite_expires_at && Date.parse(invitation.invite_expires_at) < Date.now();
-      if (invitation.status !== "invitation_failed" && invitation.invite_expires_at && !expired) {
-        throw new Error("The current invitation has not expired.");
-      }
-      const needsAuthAccount = !invitation.auth_user_id;
-      const { url, user: authUser, expiresAt } = await createInvitationLink(
-        admin,
-        invitation.email,
-        needsAuthAccount ? "invite" : "recovery",
-      );
-      if (needsAuthAccount) {
-        await registerAcademyRoster(token, {
-          fullName: invitation.full_name,
-          email: invitation.email,
-          country: invitation.country || "",
-          level: invitation.english_level,
-        });
-        const { error: linkError } = await admin.from("la_student_invitations")
-          .update({ auth_user_id: authUser.id, updated_at: new Date().toISOString() })
-          .eq("id", invitationId);
-        if (linkError) throw new Error("Student account was created but could not be linked to the registration.");
-      }
-      const sent = await sendWelcome(admin, user.id, invitation.full_name, invitation.email, invitation.admission_number, url);
-      const { error: updateError } = await admin.from("la_student_invitations").update({
-        status: "pending_activation",
-        invite_expires_at: expiresAt,
-        last_email_at: new Date().toISOString(),
-        failure_reason: null,
-        updated_at: new Date().toISOString(),
-      }).eq("id", invitationId);
-      if (updateError) throw new Error("Email sent but invitation status could not be updated.");
-      await admin.from("la_gmail_sending_activity").insert({
-        user_id: user.id,
-        gmail_message_id: sent.id,
-        gmail_thread_id: sent.threadId,
-        recipient: invitation.email,
-        subject: `Welcome to Livingstone Academy | ${invitation.admission_number}`,
-        idempotency_key: `student-invite:${invitationId}:${Date.now()}`,
-        attachment_count: 0,
-      });
-      return json(req, { ok: true, invitationId, admissionNumber: invitation.admission_number, email: invitation.email, emailStatus: "sent", status: "pending_activation" });
-    }
-
-    if (body.action !== "create") return json(req, { error: "Unknown action." }, 400);
-    const fullName = String(body.fullName || "").trim().replace(/\s+/g, " ");
-    const country = String(body.country || "").trim();
-    const level = String(body.level || "");
-    if (fullName.length < 2 || fullName.length > 120) throw new Error("Enter the student's full name.");
-    if (!isValidStudentEmail(email)) throw new Error("Enter a valid student email address.");
-    if (!LEVELS.has(level)) throw new Error("Choose a valid English level.");
-
-    const { data: existing, error: existingError } = await admin.from("la_student_invitations")
-      .select("id,email,status").ilike("email", email).maybeSingle();
-    if (existingError) throw new Error("Could not check for duplicate student accounts.");
-    if (existing) throw new Error(existing.status === "active"
-      ? "This student already has an active account."
-      : "A registration already exists for this email. Use the invitation resend action if it has expired.");
-
-    const year = new Date().getUTCFullYear();
-    const { data: number, error: sequenceError } = await admin.rpc("la_next_student_admission_number", { admission_year: year });
-    if (sequenceError || !number) throw new Error("Could not generate the admission number.");
-    const admissionNumber = String(number);
-    const { data: row, error: insertError } = await admin.from("la_student_invitations").insert({
-      created_by: user.id,
-      full_name: fullName,
-      email,
-      country: country || null,
-      english_level: level,
-      admission_number: admissionNumber,
-      status: "invitation_failed",
-    }).select("id").single();
-    if (insertError) throw new Error(insertError.code === "23505" ? "A registration already exists for this email." : "Could not save the student registration.");
-    invitationId = row.id;
-
-    const { url, user: authUser, expiresAt } = await createInvitationLink(admin, email, "invite");
-    try {
-      await registerAcademyRoster(token, { fullName, email, country, level });
-    } catch (error) {
-      await admin.auth.admin.deleteUser(authUser.id);
-      await admin.from("la_student_invitations").delete().eq("id", invitationId);
-      invitationId = null;
-      throw error;
-    }
-    const { error: linkError } = await admin.from("la_student_invitations").update({
-      auth_user_id: authUser.id,
-      invite_expires_at: expiresAt,
-      updated_at: new Date().toISOString(),
-    }).eq("id", invitationId);
-    if (linkError) throw new Error("Student account was created but the registration record could not be linked.");
-
-    const sent = await sendWelcome(admin, user.id, fullName, email, admissionNumber, url);
-    const { error: sentError } = await admin.from("la_student_invitations").update({
-      status: "pending_activation",
-      last_email_at: new Date().toISOString(),
-      failure_reason: null,
-      updated_at: new Date().toISOString(),
-    }).eq("id", invitationId);
-    if (sentError) throw new Error("The invitation was sent but its delivery status could not be saved.");
-    await admin.from("la_gmail_sending_activity").insert({
-      user_id: user.id,
-      gmail_message_id: sent.id,
-      gmail_thread_id: sent.threadId,
-      recipient: email,
-      subject: `Welcome to Livingstone Academy | ${admissionNumber}`,
-      idempotency_key: `student-invite:${invitationId}`,
-      attachment_count: 0,
-    });
-    return json(req, { ok: true, invitationId, admissionNumber, status: "pending_activation", emailStatus: "sent" });
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : "Student registration failed.";
-    if (invitationId) {
-      await admin.from("la_student_invitations").update({
-        status: "invitation_failed",
-        failure_reason: reason.slice(0, 300),
-        updated_at: new Date().toISOString(),
-      }).eq("id", invitationId);
-    }
-    return json(req, { error: reason, invitationId, status: "invitation_failed" }, 400);
+  if(b.action==="sent"||b.action==="failed"){
+   const id=String(b.invitationId||"");
+   if(b.action==="sent"&&!/^[a-zA-Z0-9_-]{1,200}$/.test(String(b.messageId||"")))throw Error("Gmail confirmation required.");
+   const {error}=await admin.from("la_student_invitations").update(b.action==="sent"?{status:"pending_activation",last_email_at:new Date().toISOString(),failure_reason:null,updated_at:new Date().toISOString()}:{status:"invitation_failed",failure_reason:"Gmail did not confirm delivery. Check Sent before resending.",updated_at:new Date().toISOString()}).eq("id",id).eq("created_by",user.id).neq("status","active");
+   if(error)throw Error("Could not save invitation delivery status.");
+   return json(req,{ok:true});
   }
+  if(!["create","resend"].includes(b.action))throw Error("Unknown registration action.");
+  const temporary=String(b.temporaryPassword||"");
+  if(!/^[!-~]{12,64}$/.test(temporary))throw Error("Temporary activation password must contain 12–64 printable characters, without spaces.");
+  const email=String(b.email||"").trim().toLowerCase(),fullName=String(b.fullName||"").trim().replace(/\s+/g," "),country=String(b.country||"").trim(),level=String(b.level||"");
+  if(b.action==="create"&&(!isValidStudentEmail(email)||email.length>254||fullName.length<3||fullName.length>120||country.length<2||country.length>100||!LEVELS.has(level)))throw Error("Enter a valid name, email, country and English level.");
+  const {data:row,error:startError}=await admin.rpc("la_registration_start",{p_id:b.action==="resend"?String(b.invitationId||""):null,p_staff:user.id,p_email:email,p_name:fullName,p_country:country,p_level:level,p_password:temporary});
+  if(startError||!row)throw Error(startError?.code==="23505"?"A registration already exists for this email. Use Resend invitation.":startError?.message?.includes("already has an Auth account")?"This email already has an account. Use its existing login or password recovery.":"Could not prepare the student registration.");
+  invitationId=row.id;
+  const type=row.auth_user_id?"recovery":"invite";
+  const {data:link,error:linkErr}=await admin.auth.admin.generateLink({type,email:row.email});
+  if(linkErr||!link?.properties?.hashed_token||!link?.user?.id)throw Error("Could not generate the secure invitation. Check whether the account already exists.");
+  if(row.auth_user_id&&row.auth_user_id!==link.user.id)throw Error("Student account mismatch.");
+  const expires=getAuthInvitationExpiry(link.properties)||row.invite_expires_at;
+  const {error:linkUpdate}=await admin.from("la_student_invitations").update({auth_user_id:link.user.id,invite_expires_at:expires,updated_at:new Date().toISOString()}).eq("id",row.id).eq("created_by",user.id);
+  if(linkUpdate)throw Error("Invitation account could not be linked.");
+  const r=buildPortalInvitePayload({fullName:row.full_name,email:row.email,country:row.country,level:row.english_level});
+  await portal(token,r.p_action,r.p_data);
+  const url=new URL(SITE);url.searchParams.set("token_hash",link.properties.hashed_token);url.searchParams.set("type",type);
+  return json(req,{ok:true,invitationId:row.id,admissionNumber:row.admission_number,email:row.email,fullName:row.full_name,level:row.english_level,activationUrl:url.toString(),expiresAt:expires});
+ }catch(e){
+  const reason=e instanceof Error?e.message:"Registration failed.";
+  if(invitationId&&admin)await admin.from("la_student_invitations").update({status:"invitation_failed",failure_reason:reason.slice(0,300),updated_at:new Date().toISOString()}).eq("id",invitationId).neq("status","active");
+  return json(req,{error:reason,invitationId},400);
+ }
 });
