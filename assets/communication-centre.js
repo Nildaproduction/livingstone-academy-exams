@@ -94,13 +94,17 @@ async function laMailExport(send=false){
  catch(e){status.textContent=e.message||String(e)}finally{st.busy=false;button.disabled=false;close.disabled=false;inputs.forEach((e,i)=>e.disabled=disabled[i]);laGmailControls()}
 }
 
-/* Google Identity Services, browser token model. Never persist access tokens. */
+/* Google Identity Services: short-lived token scoped to the current browser tab and teacher identity. */
 const LA_GMAIL_SENDER='hellolivingstoneacademy@gmail.com';
 const LA_GMAIL_SCOPE='https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/userinfo.email';
 const LA_GMAIL_CLIENT_KEY='la_google_oauth_client_v1';
+const LA_GMAIL_SESSION_KEY='la_gmail_tab_session_v1';
 let laGmailSession=null,laGmailConnecting=false;
+function laGmailClear(){laGmailSession=null;try{sessionStorage.removeItem(LA_GMAIL_SESSION_KEY)}catch{}}
+function laGmailRestore(){if(role!=='teacher'||!userProfile?.teacher||!userProfile.email)return;try{const saved=JSON.parse(sessionStorage.getItem(LA_GMAIL_SESSION_KEY)||'null');if(saved&&saved.owner===userProfile.email&&saved.clientId===laGmailClientId()&&saved.email===LA_GMAIL_SENDER&&typeof saved.token==='string'&&Date.now()<saved.expires){laGmailSession=saved}else if(saved){laGmailClear()}}catch{laGmailClear()}}
+function laGmailRemember(){try{sessionStorage.setItem(LA_GMAIL_SESSION_KEY,JSON.stringify(laGmailSession))}catch{}}
 function laGmailClientId(){try{return localStorage.getItem(LA_GMAIL_CLIENT_KEY)||''}catch{return ''}}
-function laGmailReady(){return !!(role==='teacher'&&userProfile?.teacher&&laGmailSession?.email===LA_GMAIL_SENDER&&Date.now()<laGmailSession.expires)}
+function laGmailReady(){if(!laGmailSession)laGmailRestore();if(laGmailSession&&(laGmailSession.owner!==userProfile?.email||Date.now()>=laGmailSession.expires))laGmailClear();return !!(role==='teacher'&&userProfile?.teacher&&laGmailSession?.email===LA_GMAIL_SENDER&&Date.now()<laGmailSession.expires)}
 function laGmailControls(){
  const host=document.getElementById('la-gmail-controls'),send=document.getElementById('la-mail-send');if(!host||!send)return;
  const ready=laGmailReady();
@@ -109,7 +113,7 @@ function laGmailControls(){
  document.getElementById('la-gmail-save').onclick=()=>{let value=document.getElementById('la-gmail-client').value.trim();if(!/^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(value)){document.getElementById('la-gmail-status').textContent='Enter a valid web OAuth client ID.';return}try{localStorage.setItem(LA_GMAIL_CLIENT_KEY,value)}catch{document.getElementById('la-gmail-status').textContent='Browser storage unavailable.';return}laGmailDisconnect();document.getElementById('la-gmail-status').textContent='Client ID saved. Click Connect Gmail.'};
  document.getElementById('la-gmail-connect').onclick=()=>ready?laGmailDisconnect():laGmailConnect();
 }
-function laGmailDisconnect(){const token=laGmailSession?.token;laGmailSession=null;if(token&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(token,()=>{});laGmailControls()}
+function laGmailDisconnect(){if(!laGmailSession)laGmailRestore();const token=laGmailSession?.token;laGmailClear();if(token&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(token,()=>{});laGmailControls()}
 function laGmailConnect(){
  if(role!=='teacher'||!userProfile?.teacher||laGmailConnecting)return;
  const status=document.getElementById('la-gmail-status'),id=laGmailClientId();
@@ -129,8 +133,8 @@ function laGmailConnect(){
    const info=await res.json();
    if(String(info.email||'').toLowerCase()!==LA_GMAIL_SENDER||info.verified_email!==true)throw Error('Wrong Google account. Authorise '+LA_GMAIL_SENDER+' only.');
    if(role!=='teacher'||!userProfile?.teacher||!document.getElementById('la-gmail-controls'))throw Error('Teacher composer closed. Reconnect.');
-   laGmailSession={email:LA_GMAIL_SENDER,token,expires:Date.now()+Math.max(0,Number(response.expires_in||0)-60)*1000};finish('Official sender authorised. Review the message before sending.');
-  }catch(e){google.accounts.oauth2.revoke(token,()=>{});laGmailSession=null;finish(e.message)}
+   laGmailSession={email:LA_GMAIL_SENDER,owner:userProfile.email,clientId:id,token,expires:Date.now()+Math.max(0,Number(response.expires_in||0)-60)*1000};laGmailRemember();finish('Official sender authorised. Review the message before sending.');
+  }catch(e){google.accounts.oauth2.revoke(token,()=>{});laGmailClear();finish(e.message)}
  },error_callback:()=>finish('Google authorisation popup closed or failed.')});
  client.requestAccessToken({prompt:'consent'});
  }catch(e){finish(e.message||'Google authorisation failed.')}
@@ -143,7 +147,7 @@ async function laGmailSend(blob){
  let res;
  try{res=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({raw}),cache:'no-store'})}
  catch{throw Error('Gmail response not received. Check your Sent folder before retrying; the message may have been accepted.')}
- if(res.status===401){laGmailSession=null;throw Error('Google authorisation expired. Reconnect Gmail.')}
+ if(res.status===401){laGmailClear();throw Error('Google authorisation expired. Reconnect Gmail.')}
  const data=await res.json().catch(()=>({}));
  if(!res.ok)throw Error('Gmail did not confirm sending (HTTP '+res.status+'). '+(data.error?.message||'Check Gmail settings before retrying.'));
  if(!data.id)throw Error('Gmail returned an unexpected response. Check your Sent folder before retrying.');
