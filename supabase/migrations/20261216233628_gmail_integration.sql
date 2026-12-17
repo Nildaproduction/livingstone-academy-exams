@@ -141,7 +141,6 @@ begin
     values(admin_user,'administrator')
     on conflict (user_id) do update set role='administrator';
   end if;
-end if;
 $$;
 revoke all on function public.la_assign_official_administrator() from public, anon, authenticated;
 
@@ -152,7 +151,7 @@ begin
     insert into public.la_user_roles(user_id,role)
     values(new.id,'administrator')
     on conflict (user_id) do update set role='administrator';
-  end;
+  end if;
   return new;
 end;
 $$;

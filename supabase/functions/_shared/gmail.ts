@@ -66,29 +66,24 @@ export async function getAdminClient() {
   return createClient(url, serviceRole, { auth: { persistSession: false } });
 }
 
-function hexKey(raw: string) {
-  if (/^[0-9a-f]{64}$/i.test(raw)) {
-    return Uint8Array.from(raw.match(/.{2}/g)!.map((byte) => parseInt(byte, 16)));
-  }
-  return new TextEncoder().encode(raw);
-}
-
 export async function encryptSecret(value: string) {
-  const keyMaterial = Deno.env.get("GMAIL_TOKEN_ENCRYPTION_KEY");
+  const keyMaterial = Deno.env.get("GMAIL_TOKEN_ENCRYPTION_KEY") || Deno.env.get("GMAIL_CLIENT_SECRET");
   if (!keyMaterial) throw new Error("Gmail credential encryption is not configured.");
-  const key = await crypto.subtle.importKey("raw", hexKey(keyMaterial).slice(0, 32), "AES-GCM", false, ["encrypt"]);
+  const raw = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(keyMaterial));
+  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(value));
   return `${btoa(String.fromCharCode(...iv))}.${btoa(String.fromCharCode(...new Uint8Array(ciphertext)))}`;
 }
 
 export async function decryptSecret(value: string) {
-  const keyMaterial = Deno.env.get("GMAIL_TOKEN_ENCRYPTION_KEY");
+  const keyMaterial = Deno.env.get("GMAIL_TOKEN_ENCRYPTION_KEY") || Deno.env.get("GMAIL_CLIENT_SECRET");
   if (!keyMaterial) throw new Error("Gmail credential encryption is not configured.");
   const [ivText, cipherText] = value.split(".");
   if (!ivText || !cipherText) throw new Error("Invalid stored credential.");
   const decode = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-  const key = await crypto.subtle.importKey("raw", hexKey(keyMaterial).slice(0, 32), "AES-GCM", false, ["decrypt"]);
+  const raw = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(keyMaterial));
+  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
   const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv: decode(ivText) }, key, decode(cipherText));
   return new TextDecoder().decode(plaintext);
 }

@@ -4,6 +4,12 @@ function validRecipient(value: string) {
   return /^[^\s@<>(),;:"\\]+@[^\s@<>(),;:"\\]+\.[^\s@<>(),;:"\\]+$/.test(value);
 }
 
+function decodeRawMime(raw: string) {
+  const base64 = raw.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - raw.length % 4) % 4);
+  const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders(req.headers.get("origin") || "") });
   if (req.method !== "POST") return json(req, { error: "Method not allowed." }, 405);
@@ -22,6 +28,13 @@ Deno.serve(async (req) => {
     if (!raw || raw.length > 34 * 1024 * 1024) throw new Error("The encoded MIME message is invalid or too large.");
     if (!/^[A-Za-z0-9_-]+={0,2}$/.test(raw)) throw new Error("The MIME message must use URL-safe base64.");
     if (!idempotencyKey || idempotencyKey.length > 128) throw new Error("A unique submission key is required.");
+    const mime = decodeRawMime(raw);
+    if (!mime.includes(`To: ${recipient}`) && !mime.includes(`To: <${recipient}>`)) {
+      throw new Error("The MIME recipient does not match the requested recipient.");
+    }
+    if (/[\r\n]bcc:/i.test(mime)) {
+      throw new Error("Blind-copy recipients are not allowed.");
+    }
 
     const { data: existing } = await admin.from("la_gmail_sending_activity")
       .select("gmail_message_id,gmail_thread_id").eq("user_id", user.id).eq("idempotency_key", idempotencyKey).maybeSingle();

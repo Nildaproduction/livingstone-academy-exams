@@ -17,6 +17,7 @@ function sanitizeHtml(html: string) {
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
     .replace(/<img\b[^>]*>/gi, (tag) => /src=["'](?:cid:|data:image)/i.test(tag) ? tag.replace(/src=["'][^"']*/gi, 'src="#"') : "")
     .replace(/\s(?:on[a-z]+|formaction|xlink:href)\s*=("[^"]*"|'[^']*'|[^ >]*)/gi, "")
+    .replace(/\s(?:href)\s*=\s*(["'])\s*javascript:[^"']*\1/gi, ' href="#"')
     .replace(/<(iframe|object|embed|link|meta)\b[^>]*>[\s\S]*?(?:<\/\1>)?/gi, "");
 }
 
@@ -26,6 +27,21 @@ function header(headers: any[], name: string) {
 
 function addresses(value: string) {
   return value ? value.split(",").map((v) => v.trim()).filter(Boolean) : [];
+}
+
+function studentEmail(headers: any[]) {
+  const candidates = [
+    header(headers, "From"),
+    ...addresses(header(headers, "To")),
+    ...addresses(header(headers, "Cc")),
+  ].flatMap((value) => {
+    const match = value.match(/([^\s<>,]+@[^\s<>,]+)/g);
+    return match ? match.map((email: string) => email.replace(/[>]/g, "").toLowerCase()) : [];
+  });
+  return [...new Set(candidates)].find((email) =>
+    email !== "hellolivingstoneacademy@gmail.com" &&
+    email !== "livingstonmwaki12@gmail.com"
+  ) || null;
 }
 
 function mimePart(part: any, wanted: string): string {
@@ -67,6 +83,7 @@ async function syncThread(admin: any, token: string, threadId: string) {
     participants,
     unread,
     last_message_at: lastMessageAt,
+    student_email: last ? studentEmail(last.payload?.headers || []) : null,
     updated_at: new Date().toISOString(),
   });
 
@@ -92,6 +109,7 @@ async function syncThread(admin: any, token: string, threadId: string) {
       unread: (full.labelIds || []).includes("UNREAD"),
       labels: full.labelIds || [],
       raw_headers: Object.fromEntries(headers.map((h: any) => [h.name, h.value]).filter((v: any[]) => v[0])),
+      student_email: studentEmail(headers),
     }, { onConflict: "id" });
 
     const parts: any[] = [];
@@ -140,16 +158,17 @@ Deno.serve(async (req) => {
 
     if (!historyId) {
       mode = "initial";
+      const initialThreadIds = new Set<string>();
       for (const q of ["in:inbox", "in:sent"]) {
         let pageToken = "";
         do {
           const data = await gmailGet(token, `/messages?maxResults=100&q=${encodeURIComponent(q)}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`);
           for (const message of data.messages || []) {
             const metadata = await gmailGet(token, `/messages/${encodeURIComponent(message.id)}?format=metadata`);
-            if (metadata.threadId) {
-              const before = threadCount;
+            if (metadata.threadId && !initialThreadIds.has(metadata.threadId)) {
+              initialThreadIds.add(metadata.threadId);
               await syncThread(admin, token, metadata.threadId);
-              if (before !== threadCount) threadCount++;
+              threadCount++;
             }
           }
           messageCount += (data.messages || []).length;
@@ -159,9 +178,10 @@ Deno.serve(async (req) => {
     } else if (historyId) {
       mode = "incremental";
       let pageToken = "";
+      const startHistoryId = historyId;
       try {
         do {
-          const data = await gmailGet(token, `/history?startHistoryId=${encodeURIComponent(historyId)}&historyTypes=messageAdded&historyTypes=labelAdded&historyTypes=labelRemoved&maxResults=500${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`);
+          const data = await gmailGet(token, `/history?startHistoryId=${encodeURIComponent(startHistoryId)}&historyTypes=messageAdded&historyTypes=labelAdded&historyTypes=labelRemoved&maxResults=500${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`);
           for (const change of data.history || []) {
             const ids = new Set<string>();
             for (const item of change.messagesAdded || []) if (item.message?.threadId) ids.add(item.message.threadId);
@@ -175,7 +195,9 @@ Deno.serve(async (req) => {
           pageToken = data.nextPageToken || "";
         } while (pageToken);
       } catch (error) {
-        invalidHistory = String(error).includes("404") || String(error).includes("400") || true;
+        const message = String(error);
+        invalidHistory = /HTTP (400|404|410)/.test(message);
+        if (!invalidHistory) throw error;
         mode = "recovery";
         historyId = undefined;
         for (const q of ["in:inbox", "in:sent"]) {

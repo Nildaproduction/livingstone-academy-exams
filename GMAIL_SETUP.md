@@ -11,8 +11,8 @@ Required Edge Function secrets:
 
 - `GMAIL_CLIENT_ID`
 - `GMAIL_CLIENT_SECRET`
-- `GMAIL_SENDER_EMAIL` — preferred login hint, such as `livingstonmwaki12@gmail.com`
-- `GMAIL_TOKEN_ENCRYPTION_KEY` — a 32-byte hex key or a 32-character secret
+- `GMAIL_SENDER_EMAIL` — preferred login hint, set to `hellolivingstoneacademy@gmail.com`
+- `GMAIL_TOKEN_ENCRYPTION_KEY` — optional dedicated encryption key; if omitted, `GMAIL_CLIENT_SECRET` is used as key material
 
 The Google OAuth redirect URI must be:
 
@@ -40,7 +40,7 @@ supabase functions deploy gmail-sync
 Set secrets with the Supabase CLI and never place them in repository files:
 
 ```bash
-supabase secrets set GMAIL_CLIENT_ID="..." GMAIL_CLIENT_SECRET="..." GMAIL_SENDER_EMAIL="livingstonmwaki12@gmail.com" GMAIL_TOKEN_ENCRYPTION_KEY="..."
+supabase secrets set GMAIL_CLIENT_ID="..." GMAIL_CLIENT_SECRET="..." GMAIL_SENDER_EMAIL="hellolivingstoneacademy@gmail.com"
 ```
 
 After deployment, sign in with either authorized Academy account, open the Communication Centre, and choose **Connect Gmail**. The OAuth state is time-limited and single-use. The refresh token is encrypted in `la_gmail_credentials`; the browser never receives Gmail credentials.

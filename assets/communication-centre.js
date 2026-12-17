@@ -110,7 +110,7 @@ async function laMailExport(send=false){
 
 /* Server-side Gmail authorization and sending. No OAuth or Gmail tokens are stored in the browser. */
 const LA_GMAIL_SENDERS=['hellolivingstoneacademy@gmail.com','livingstonmwaki12@gmail.com'];
-let LA_GMAIL_SENDER=LA_GMAIL_SENDERS[1];
+let LA_GMAIL_SENDER=LA_GMAIL_SENDERS[0];
 let laGmailStatus=null,laGmailConnecting=false,laMailboxMessages=[],laMailboxAttachments=[],laGmailAutoTimer=null;
 function laGmailReady(){return !!laGmailStatus?.connected}
 async function laGmailInvoke(name,body={}){const {data,error}=await db.functions.invoke(name,{body});if(error)throw error;if(data?.error)throw Error(data.error);return data}
