@@ -10,7 +10,7 @@ const monthOf=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'
 const fmt=d=>d?paris.format(new Date(d))+' (Paris)':'—';
 const nowMonth=()=>monthOf(Date.now());
 const host=()=>document.getElementById('ams-content');
-let tab='overview',data=null,month=nowMonth(),notice='',busy=false;
+let tab='overview',data=null,month=nowMonth(),notice='',busy=false,deepLinkUsed=false;
 function $ (id){return document.getElementById('ams-'+id)}
 async function rpc(action,payload={}){const {data,error}=await db.rpc('la_ams_portal',{p_action:action,p_data:payload});if(error)throw Error(error.message);return data}
 async function termRPC(action,payload={}){const {data,error}=await db.rpc('la_ams_terms',{p_action:action,p_data:payload});if(error)throw Error(error.message);return data}
@@ -40,6 +40,7 @@ function mount(){
  card.innerHTML='<div class="row"><div><small class="tag">LIVINGSTONE ACADEMY</small><h2>'+tr('Academic Management System','Mon espace de cours')+'</h2><p class="muted">'+tr('Reservations · Finance · Receipts · Homework','Cours réservés · Devoirs · Paiements · Reçus')+'</p></div>'+btn(tr('Open AMS','Ouvrir mon espace'),'open')+'</div><div id="ams-home-rings"></div>';
  const first=app.querySelector('section');if(first)first.after(card);else app.prepend(card);
  card.addEventListener('click',e=>{if(e.target.closest('[data-ams="open"]'))open('overview')});
+ if(!T&&!deepLinkUsed&&new URLSearchParams(location.search).get('ams')==='reservations'){deepLinkUsed=true;queueMicrotask(()=>open('reservations'));return}
  if(!T)rpc('home').then(d=>{if(view==='home'&&document.getElementById('ams-home-rings'))document.getElementById('ams-home-rings').innerHTML=rings(d)}).catch(()=>{});
 }
 const originalTeacher=teacherHome, originalStudent=studentHome;
@@ -47,7 +48,7 @@ teacherHome=function(){originalTeacher();mount()};studentHome=function(){origina
 async function open(next='overview'){
  view='ams';tab=next; data=null;app.innerHTML='<section class="ams-shell"><div class="row"><div><small class="tag">LIVINGSTONE ACADEMY</small><h2>Academic Management System</h2></div><div>'+btn(tr('Examination Centre','Centre d’examen'),'back','',true)+btn(tr('Refresh','Actualiser'),'refresh','',true)+'</div></div><nav id="ams-nav" aria-label="AMS modules"></nav><p id="ams-notice" role="status" aria-live="polite"></p><div id="ams-content">'+empty(tr('Loading…','Chargement…'))+'</div></section>';
  const shell=app.querySelector('.ams-shell');shell.addEventListener('click',click);shell.addEventListener('submit',submit);shell.addEventListener('change',change);
- try{data=await loadAMS();if(view==='ams')render()}catch(e){showNotice(e.message,true)}
+ try{data=await loadAMS();if(view==='ams'){if(!T&&next==='reservations'){const requested=new URLSearchParams(location.search).get('month');const upcoming=data.lessons.filter(l=>l.status==='reserved'&&new Date(l.starts_at)>=new Date()).sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at));if(/^\d{4}-(0[1-9]|1[0-2])$/.test(requested||''))month=requested;else if(upcoming.length)month=monthOf(upcoming[0].starts_at)}render()}}catch(e){showNotice(e.message,true)}
 }
 const nav=T?[['overview','Overview'],['reservations','Reservations'],['finance','Finance Centre'],['receipts','Receipts'],['homework','Homework'],['terms','Term results']]:[['overview','Tableau de bord'],['reservations','Calendrier'],['finance','Paiements'],['receipts','Reçus'],['homework','Devoirs'],['terms','Résultats du trimestre']];
 function render(){
@@ -55,23 +56,35 @@ function render(){
  $('nav').innerHTML=nav.map(([k,l])=>'<button type="button" data-ams="tab" data-id="'+k+'" class="'+(tab===k?'':'secondary')+'" aria-pressed="'+(tab===k)+'">'+E(l)+'</button>').join('');
  host().innerHTML=({overview,reservations,finance,receipts,homework,terms})[tab](); 
 }
+const receiptLocked=l=>data.receipts.some(r=>r.items.some(i=>i.id===l.id));
+const validMeet=l=>/^https:\/\/meet\.google\.com\/[a-zA-Z0-9-]+$/.test(l.meet_url||'');
 function lessonCard(l){
- const paid=l.paid_at?tr('Paid','Payé'):tr('Unpaid','Non payé');
+ const paid=l.paid_at?tr('Paid','Payé'):tr('Unpaid','Non payé'),locked=receiptLocked(l);
  let a='<article class="ams-card"><div class="row"><div><span class="ams-pill">'+E(statusText(l))+'</span><h3>'+E(l.title)+'</h3><small>'+E((T?l.student_name+' · ':'')+fmt(l.starts_at)+' · '+l.duration+' min')+'</small></div><div><b>'+euro(l.amount_cents)+'</b><br><small>'+E(paid)+'</small></div></div>';
- if(l.meet_url&&l.status==='reserved'&&/^https:\/\/meet\.google\.com\/[a-zA-Z0-9-]+$/.test(l.meet_url))a+='<a class="btn" target="_blank" rel="noopener noreferrer" href="'+E(l.meet_url)+'">'+tr('Join class','Rejoindre le cours')+'</a>';
- if(T&&l.status==='reserved')a+=btn('Meet link','meet',l.id,true)+(new Date(l.starts_at)<=new Date()?btn('Complete','status-completed',l.id)+btn('Absent','status-absent',l.id,true):'')+(!l.paid_at?btn('Cancel','status-cancelled',l.id,true):'');
- if(T&&['reserved','completed'].includes(l.status)&&!l.paid_at&&l.amount_cents>0)a+=btn('Confirm payment','pay',l.id);
+ if(l.payment_due_at&&!l.paid_at)a+='<p class="muted">'+E(tr('Payment due: ','Paiement avant : ')+fmt(l.payment_due_at))+'</p>';
+ if(l.paid_at)a+='<p class="muted">'+E(tr('Payment received: ','Paiement reçu : ')+fmt(l.paid_at)+' · '+(l.payment_method||''))+'</p>';
+ if(l.status==='reserved')a+=btn(tr('Join classroom','Rejoindre le cours'),'room',l.id);
+ if(T){
+  if(l.status==='reserved')a+='<p class="muted">'+(l.email_sent_at?'Reservation email accepted by Gmail · '+E(fmt(l.email_sent_at)):'Reservation email not yet confirmed sent')+'</p>'+btn(l.email_sent_at?'Review resend':'Send reservation email','reservation-email',l.id,true);
+  if(l.status==='reserved')a+=(new Date(l.starts_at)<=new Date()?btn('Complete','status-completed',l.id)+btn('Absent','status-absent',l.id,true):'')+(!l.paid_at?btn('Cancel','status-cancelled',l.id,true):'');
+  if(!locked){a+=btn('Edit class','edit',l.id,true);if(!l.paid_at)a+=btn('Delete class','remove',l.id,true);if(l.paid_at)a+=btn('Correct payment','correct-payment',l.id,true)+btn('Void erroneous payment','void-payment',l.id,true)}
+  else a+='<p class="muted">Issued receipt · financial record locked</p>';
+  if(['reserved','completed'].includes(l.status)&&!l.paid_at&&l.amount_cents>0)a+=btn('Confirm payment','pay',l.id);
+ }
  if(l.notes)a+='<details><summary>'+tr('Lesson notes','Notes de cours')+'</summary><p class="ams-pre">'+E(l.notes)+'</p>'+btn(tr('Download notes','Télécharger les notes'),'notes-download',l.id,true)+'</details>';
  if(T)a+=btn(l.notes?'Edit notes':'Add notes','notes',l.id,true)+(l.notes?btn('Review email','notes-email',l.id,true):'');
  return a+'</article>';
 }
+const meetFields=l=>'<label>Google Meet room link<input name="meet_url" type="url" value="'+E(l?.meet_url||'')+'" placeholder="https://meet.google.com/abc-defg-hij"></label>'+btn('Create Google Meet room','make-meet','',true)+'<small class="ams-meet-status" role="status">Or paste an existing Meet link. New room creation requires Google Meet API access.</small>';
+const notifyField='<label class="ams-check"><input name="notify" type="checkbox" checked> Send the branded reservation email to the student’s registered address</label>';
+const reasonField='<label>Reason for change (private audit log)<input name="reason" maxlength="500" minlength="3" required></label>';
 function overview(){
  const lessons=data.lessons,up=lessons.filter(l=>l.status==='reserved').sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at)), hw=data.homework;
  return heading(tr('Academy overview','Votre apprentissage'))+(T?'<div class="ams-stats">'+stat('Reserved classes',up.length)+stat('Completed classes',lessons.filter(l=>l.status==='completed').length)+stat('Confirmed revenue',euro(lessons.filter(l=>l.paid_at).reduce((s,l)=>s+l.amount_cents,0)))+stat('Awaiting review',hw.filter(h=>h.submission&&!h.submission.released_at).length)+'</div>':rings(data))+'<h3 class="ams-subheading">'+tr('Next classes','Prochains cours')+'</h3>'+(up.slice(0,4).map(lessonCard).join('')||empty(tr('No reserved classes.','Aucun cours réservé.')))+'<h3 class="ams-subheading">'+tr('Homework','Devoirs')+'</h3>'+(hw.slice(0,4).map(homeworkCard).join('')||empty(tr('No homework assigned.','Aucun devoir attribué.')));
 }
 function reservations(){
  const list=data.lessons.filter(l=>monthOf(l.starts_at)===month).sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at));
- return heading(tr('Class Reservation Centre','Calendrier des cours'),tr('Schedules are shown in Europe/Paris time.','Horaires affichés en heure de Paris.'))+(T?'<details class="ams-panel" open><summary>Reserve a class</summary><form data-form="reserve">'+studentSelect()+'<label>Class title<input name="title" maxlength="200" value="English lesson" required></label><div class="ams-fields"><label>Date and time (Paris)<input name="starts_at" type="datetime-local" required></label><label>Duration (minutes)<input name="duration" type="number" min="15" max="480" step="15" value="60" required></label><label>Hourly rate (EUR)<input name="rate" type="number" min="0" max="1000" step="0.01" required></label><label>Weekly occurrences<input name="repeats" type="number" min="1" max="12" value="1" required></label></div><label>Google Meet link<input name="meet_url" type="url" placeholder="https://meet.google.com/abc-defg-hij"></label><p class="muted">Create a room in <a href="https://meet.google.com/" target="_blank" rel="noopener noreferrer">Google Meet</a> and paste its link. Students join directly from their reservation.</p><button>Reserve class</button></form></details>':'')+'<label class="ams-month">'+tr('Calendar month','Mois du calendrier')+'<input id="ams-month" type="month" value="'+E(month)+'"></label>'+calendar(list)+(list.map(lessonCard).join('')||empty(tr('No classes this month.','Aucun cours ce mois-ci.')));
+ return heading(tr('Class Reservation Centre','Calendrier des cours'),tr('Schedules are shown in Europe/Paris time.','Horaires affichés en heure de Paris.'))+(T?'<details class="ams-panel" open><summary>Reserve a class</summary><form data-form="reserve">'+studentSelect()+'<label>Class title<input name="title" maxlength="200" value="English lesson" required></label><div class="ams-fields"><label>Date and time (Paris)<input name="starts_at" type="datetime-local" required></label><label>Duration (minutes)<input name="duration" type="number" min="15" max="480" step="15" value="60" required></label><label>Hourly rate (EUR)<input name="rate" type="number" min="0" max="1000" step="0.01" required></label><label>Weekly occurrences<input name="repeats" type="number" min="1" max="12" value="1" required></label></div><label>Payment due date and time (optional, Paris)<input name="payment_due_at" type="datetime-local"></label><small>For weekly classes, each due date repeats weekly.</small>'+meetFields(null)+notifyField+'<button>Reserve class</button></form></details>':'')+'<label class="ams-month">'+tr('Calendar month','Mois du calendrier')+'<input id="ams-month" type="month" value="'+E(month)+'"></label>'+calendar(list)+(list.map(lessonCard).join('')||empty(tr('No classes this month.','Aucun cours ce mois-ci.')));
 }
 function calendar(list){
  const [y,m]=month.split('-').map(Number);if(!y||!m)return '';
@@ -80,7 +93,7 @@ function calendar(list){
 }
 function finance(){
  const l=data.lessons, paid=l.filter(x=>x.paid_at), outstanding=l.filter(x=>x.status==='completed'&&!x.paid_at), scheduled=l.filter(x=>x.status==='reserved'&&!x.paid_at),sum=a=>a.reduce((s,x)=>s+x.amount_cents,0);
- return heading(tr('Finance Centre','Mes paiements'),tr('Confirmed payments only; future reservations are not revenue.','Seuls les paiements confirmés sont comptabilisés.'))+'<div class="ams-stats">'+stat(tr('Total confirmed payments','Total payé'),euro(sum(paid)))+stat(tr('Received this month','Payé ce mois'),euro(sum(paid.filter(x=>monthOf(x.paid_at)===nowMonth()))))+stat(tr('Completed, unpaid','Cours terminés à régler'),euro(sum(outstanding)))+stat(tr('Reserved, unpaid','Cours réservés à régler'),euro(sum(scheduled)))+'</div><h3 class="ams-subheading">'+tr('Completed and unpaid','Cours à régler')+'</h3>'+(outstanding.map(lessonCard).join('')||empty(tr('No outstanding completed classes.','Aucun solde pour les cours terminés.')))+'<h3 class="ams-subheading">'+tr('Payment history','Historique des paiements')+'</h3>'+(paid.map(l=>'<article class="ams-card"><div class="row"><div><h3>'+E(l.title)+'</h3><small>'+E((T?l.student_name+' · ':'')+fmt(l.paid_at)+' · '+(l.payment_method||''))+'</small></div><strong>'+euro(l.amount_cents)+'</strong></div></article>').join('')||empty(tr('No confirmed payments.','Aucun paiement confirmé.')));
+ return heading(tr('Finance Centre','Mes paiements'),tr('Confirmed payments only; future reservations are not revenue.','Seuls les paiements confirmés sont comptabilisés.'))+'<div class="ams-stats">'+stat(tr('Total confirmed payments','Total payé'),euro(sum(paid)))+stat(tr('Received this month','Payé ce mois'),euro(sum(paid.filter(x=>monthOf(x.paid_at)===nowMonth()))))+stat(tr('Completed, unpaid','Cours terminés à régler'),euro(sum(outstanding)))+stat(tr('Reserved, unpaid','Cours réservés à régler'),euro(sum(scheduled)))+'</div><h3 class="ams-subheading">'+tr('Completed and unpaid','Cours à régler')+'</h3>'+(outstanding.map(lessonCard).join('')||empty(tr('No outstanding completed classes.','Aucun solde pour les cours terminés.')))+'<h3 class="ams-subheading">'+tr('Payment history','Historique des paiements')+'</h3>'+(paid.map(lessonCard).join('')||empty(tr('No confirmed payments.','Aucun paiement confirmé.')));
 }
 function receipts(){
  return heading(tr('Monthly receipts','Mes reçus'),tr('Issue a numbered receipt for completed, paid lessons. Preview before issuance; review email before sending.','Reçus officiels des cours terminés et payés.'))+(T?'<form class="ams-panel" data-form="receipt">'+studentSelect()+'<label>Lesson month<input name="period" type="month" value="'+E(nowMonth())+'" required></label><label>Parent / payer (optional)<input name="payer" maxlength="200"></label><label>Billing address (optional)<textarea name="address" maxlength="500" rows="2"></textarea></label><button>Review eligible classes</button></form>':'')+'<h3 class="ams-subheading">'+tr('Issued receipts','Reçus émis')+'</h3>'+(data.receipts.map(r=>'<article class="ams-card"><div class="row"><div><h3>'+E(T?r.student_name:r.period.slice(0,7))+'</h3><small>'+E(r.period.slice(0,7)+' · '+r.number)+'</small></div><strong>'+euro(r.total_cents)+'</strong></div><p>'+r.items.length+' '+tr('paid classes','cours payés')+' · '+E(day.format(new Date(r.issued_at)))+'</p>'+btn(tr('Download PDF','Télécharger PDF'),'receipt-pdf',r.id)+(T?btn('Review email','receipt-email',r.id,true):'')+'</article>').join('')||empty(tr('No receipts issued.','Aucun reçu émis.')));
@@ -112,6 +125,63 @@ function parisISO(s){
  for(let i=0;i<3;i++){const z=f.format(new Date(initial)).replace(' ','T');const delta=Date.parse(s+':00Z')-Date.parse(z+':00Z');if(!delta)return new Date(initial).toISOString();initial+=delta}
  throw Error('This time is not available in Paris due to a clock change.');
 }
+function parisLocal(d){if(!d)return '';return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(d)).replace(' ','T')}
+const methodOptions=m=>['Bank transfer','Cash','Card','Other'].map(x=>'<option'+(x===m?' selected':'')+'>'+E(x)+'</option>').join('');
+function editFields(l){
+ return '<label>Class title<input name="title" maxlength="200" value="'+E(l.title)+'" required></label><div class="ams-fields"><label>Date and time (Paris)<input type="datetime-local" name="starts_at" value="'+E(parisLocal(l.starts_at))+'" required></label><label>Duration (minutes)<input type="number" name="duration" min="15" max="480" value="'+l.duration+'" '+(l.paid_at?'readonly':'')+' required></label><label>Hourly rate (EUR)<input name="rate" type="number" min="0" max="1000" step=".01" value="'+(l.rate_cents/100).toFixed(2)+'" '+(l.paid_at?'readonly':'')+' required></label><label>Payment due (optional, Paris)<input type="datetime-local" name="payment_due_at" value="'+E(parisLocal(l.payment_due_at))+'"></label></div>'+meetFields(l)+reasonField+(l.status==='reserved'?notifyField:'');
+}
+function launchClassroom(l){
+ const ready=validMeet(l);
+ modal(tr('Livingstone Academy classroom','Salle de classe · Livingstone Academy'),'<div class="ams-classroom"><div class="ams-room-brand"><img src="assets/livingstone-monogram.png" alt="Livingstone Academy"><div><small class="tag">LIVINGSTONE ACADEMY</small><h2>'+E(l.title)+'</h2><p>'+E(fmt(l.starts_at)+' · '+l.duration+' min')+'</p></div></div><div class="ams-room-call"><div class="ams-room-icon">▣</div><h3>'+tr('Live classroom','Salle de cours en direct')+'</h3><p>'+tr('Video provided by Google Meet. The Academy classroom stays open while the secure call opens in a separate window or tab.','La vidéo est assurée par Google Meet. Votre espace Academy reste ouvert pendant l’appel dans une fenêtre ou un onglet séparé.')+'</p>'+(ready?'<a class="btn" href="'+E(l.meet_url)+'" target="_blank" rel="noopener noreferrer">'+tr('Open call again','Ouvrir l’appel')+'</a>':empty(tr('The teacher has not added the meeting room yet.','Le professeur n’a pas encore ajouté la salle de réunion.')) )+'</div>'+(l.notes?'<h3>'+tr('Lesson notes','Notes de cours')+'</h3><p class="ams-pre">'+E(l.notes)+'</p>':'')+'</div>');
+ if(ready)window.open(l.meet_url,'_blank','popup,width=1120,height=820,noopener,noreferrer');
+}
+function createMeetRoom(b){
+ if(!T||!userProfile?.teacher)return;
+ const f=b.closest('form'),status=f?.querySelector('.ams-meet-status'),input=f?.querySelector('[name=meet_url]');
+ if(!status||!input)return;
+ const id=typeof laGmailClientId==='function'?laGmailClientId():'';
+ if(!id||!window.google?.accounts?.oauth2){status.textContent='Connect Google using the Communication Centre OAuth setup first, or paste a meeting link.';return}
+ const scopes='https://www.googleapis.com/auth/meetings.space.created https://www.googleapis.com/auth/userinfo.email';
+ b.disabled=true;status.textContent='Authorise Google Meet using the official Academy account…';
+ const done=m=>{b.disabled=false;status.textContent=m};
+ try{
+  const client=google.accounts.oauth2.initTokenClient({client_id:id,scope:scopes,login_hint:LA_GMAIL_SENDER,include_granted_scopes:false,error_callback:()=>done('Google authorisation was not completed.'),callback:async response=>{
+   try{
+    if(response.error||!response.access_token||!google.accounts.oauth2.hasGrantedAllScopes(response,...scopes.split(' ')))throw Error('Google Meet permission was not granted.');
+    const headers={Authorization:'Bearer '+response.access_token};
+    const u=await fetch('https://www.googleapis.com/oauth2/v2/userinfo',{headers,cache:'no-store'}),info=await u.json();
+    if(!u.ok||String(info.email||'').toLowerCase()!==LA_GMAIL_SENDER||info.verified_email!==true)throw Error('Authorise the official Academy Google account only.');
+    if(!f.isConnected||view!=='ams'||!userProfile?.teacher)throw Error('Class form closed. Try again.');
+    const result=await fetch('https://meet.googleapis.com/v2/spaces',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:'{}',cache:'no-store'}),room=await result.json();
+    if(!result.ok||!validMeet({meet_url:room.meetingUri}))throw Error('Google Meet could not create the room. Check that the Meet API is enabled and the OAuth account is authorised.');
+    input.value=room.meetingUri;done('Google Meet room created. Save the class to assign it.');
+   }catch(e){done(e.message)}
+  }});
+  client.requestAccessToken({prompt:'consent'});
+ }catch(e){done(e.message)}
+}
+function reservationMessage(list,update=false){
+ const l=list[0],plural=list.length>1;
+ return {type:'reservation',reservationMonth:monthOf(l.starts_at),student:{name:l.student_name,email:l.email},recipient:l.email,record:null,selected:new Set(),files:[],generated:new Map(),subject:'Livingstone Academy | '+(update?'Modification de cours':'Confirmation de réservation'),title:update?'Votre réservation a été modifiée':plural?'Vos cours sont réservés':'Votre cours est réservé',body:'Bonjour '+l.student_name+',\n\n'+(update?'Votre réservation a été mise à jour :':plural?'Vos cours d’anglais ont été réservés :':'Votre cours d’anglais a été réservé :')+'\n\n'+list.map(x=>'• '+x.title+' — '+fmt(x.starts_at)+' ('+x.duration+' min)').join('\n')+'\n\nCliquez sur « Accéder à votre compte », puis connectez-vous avec votre adresse email habituelle et votre mot de passe existant. Retrouvez les réservations dans votre calendrier et rejoignez votre cours depuis la salle de classe Livingstone Academy.\n\nAdresse de connexion : '+l.email+'\nSi nécessaire, utilisez la procédure de mot de passe oublié sur le portail.'};
+}
+async function recordReservationEmail(list,messageId){await rpc('mail_sent',{ids:list.map(x=>x.id),email:list[0].email,message_id:messageId});if(view==='ams')await refresh('Reservation email accepted by Gmail.')}
+function composeReservation(list,update=false){
+ const st=reservationMessage(list,update);
+ laOpenMail('reservation',st.student);
+ for(const [key,value] of Object.entries({'la-mail-subject':st.subject,'la-mail-heading':st.title,'la-mail-body':st.body})){const field=document.getElementById(key);field.value=value;field.dispatchEvent(new Event('input'))}
+ document.getElementById('la-mail-to').readOnly=true;document.getElementById('la-mail-type').disabled=true;document.getElementById('la-mail-name').readOnly=true;
+ laMailState.reservationMonth=st.reservationMonth;laMailState.onSent=id=>recordReservationEmail(list,id);laMailRenderPreview();
+}
+async function notifyReservations(list,update=false){
+ if(!list?.length)return;
+ if(!/^[^\s@<>(),;:"\\]+@[^\s@<>(),;:"\\]+\.[^\s@<>(),;:"\\]+$/.test(list[0].email)||list.some(l=>l.email!==list[0].email)){showNotice('Class saved. Invalid registered recipient; email not sent.',true);return}
+ if(typeof laGmailReady!=='function'||!laGmailReady()){showNotice('Class saved. Connect Gmail in the email preview to send the reservation.',true);if(typeof laOpenMail==='function')composeReservation(list,update);return}
+ showNotice('Reservation saved. Sending the official confirmation email…');
+ try{
+  const st=reservationMessage(list,update),blob=await laMailBuildEML(st,[],await laLogo(),true),messageId=await laGmailSend(blob);
+  try{await recordReservationEmail(list,messageId)}catch(e){showNotice('Gmail accepted the email, but the delivery log failed. Check Sent; do not resend automatically.',true)}
+ }catch(e){showNotice('Class saved. Email not confirmed: '+e.message+' Check Gmail Sent before retrying.',true)}
+}
 async function refresh(message=''){data=await loadAMS();if(view==='ams'){closeModal();render();showNotice(message)}}
 async function task(fn){if(busy)return;busy=true;try{await fn()}catch(e){const target=$('dialog-error');if(target)target.textContent=e.message;else showNotice(e.message,true)}finally{busy=false}}
 async function change(e){if(e.target.id==='ams-month'){month=e.target.value;render()}if(e.target.id==='ams-note-file'&&e.target.files[0]){try{if(e.target.files[0].size>40000)throw Error('Text file exceeds 40 KB.');$('note-text').value=await e.target.files[0].text()}catch(x){$('dialog-error').textContent=x.message}}}
@@ -121,7 +191,13 @@ async function click(e){
  if(action==='back'){closeModal();data=null;await run(loadHome);return}
  if(action==='tab'){tab=id;render();return}
  if(action==='refresh'){await task(()=>refresh(''));return}
- if(action==='pay'&&l){modal('Confirm payment','<p>'+E(l.student_name)+' · '+euro(l.amount_cents)+'</p><p>Confirm only after funds are received. A lesson can be paid once.</p>'+form('pay','<label>Method<select name="method"><option>Bank transfer</option><option>Cash</option><option>Card</option><option>Other</option></select></label><label>Reference (optional)<input name="reference" maxlength="150"></label><label class="ams-check"><input type="checkbox" required> I confirm this payment was received.</label>',id));return}
+ if(action==='make-meet'){createMeetRoom(b);return}
+ if(action==='room'&&l){launchClassroom(l);return}
+ if(action==='reservation-email'&&l){composeReservation([l],!!l.email_sent_at);return}
+ if(action==='edit'&&l){modal('Edit class',form('edit',editFields(l),id));return}
+ if(action==='remove'&&l){modal('Delete class','<p>'+E(l.student_name+' · '+l.title+' · '+fmt(l.starts_at))+'</p><p>This class will disappear from the student calendar and finance centre. The private audit record is retained.</p>'+form('remove',reasonField+'<label class="ams-check"><input type="checkbox" required> Confirm deletion of this unpaid class</label>',id));return}
+ if(action==='void-payment'&&l){modal('Void erroneous payment','<p>'+E(l.student_name+' · '+l.title+' · '+euro(l.amount_cents))+'</p><p>Only use this for a payment recorded by mistake. This does not refund money. The old payment is retained in the private audit log.</p>'+form('void_payment',reasonField+'<label class="ams-check"><input type="checkbox" required> This payment was entered in error</label>',id));return}
+ if((action==='pay'||action==='correct-payment')&&l){const correcting=action==='correct-payment';modal(correcting?'Correct payment':'Confirm payment','<p>'+E(l.student_name)+' · '+euro(l.amount_cents)+'</p><p>Record the actual time funds were received.</p>'+form(correcting?'correct_payment':'pay','<label>Payment date and time (Paris)<input name="paid_at" type="datetime-local" value="'+E(parisLocal(l.paid_at||Date.now()))+'" required></label><label>Method<select name="method">'+methodOptions(l.payment_method)+'</select></label><label>Reference (optional)<input name="reference" maxlength="150" value="'+E(l.payment_reference||'')+'"></label>'+(correcting?reasonField:'')+'<label class="ams-check"><input type="checkbox" required> I confirm the actual payment details</label>',id));return}
  if(action.startsWith('status-')&&l){const status=action.slice(7);if(confirm('Mark this class as '+status+'?'))await task(async()=>{await rpc('status',{id,status});await refresh('Class updated.')});return}
  if(action==='meet'&&l){modal('Google Meet room',form('meet','<label>Meet link<input name="meet_url" type="url" value="'+E(l.meet_url)+'" placeholder="https://meet.google.com/abc-defg-hij"></label>',id));return}
  if(action==='notes'&&l){const d=modal('Lesson notes',form('notes','<label>Notes<textarea id="ams-note-text" name="notes" maxlength="40000" rows="10">'+E(l.notes)+'</textarea></label><label>Import a text file<input id="ams-note-file" type="file" accept=".txt,text/plain"></label>',id));d.addEventListener('change',change);return}
@@ -139,8 +215,9 @@ async function click(e){
 }
 async function submit(e){
  const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const action=f.dataset.form,id=f.dataset.id,fd=new FormData(f),v=Object.fromEntries(fd);await task(async()=>{
- if(action==='reserve'){await rpc('reserve',{...v,starts_at:parisISO(v.starts_at),duration:Number(v.duration),rate_cents:Math.round(Number(v.rate)*100),repeats:Number(v.repeats)});await refresh('Reservation saved.')}
- else if(action==='pay'){await rpc('pay',{id,method:v.method,reference:v.reference});await refresh('Payment confirmed. Finance updated.')}
+ if(action==='reserve'||action==='edit'){const result=await rpc(action,{...v,id,starts_at:parisISO(v.starts_at),duration:Number(v.duration),rate_cents:Math.round(Number(v.rate)*100),repeats:Number(v.repeats||1),payment_due_at:v.payment_due_at?parisISO(v.payment_due_at):null});month=monthOf(result.lessons[0].starts_at);await refresh(action==='edit'?'Class updated.':'Reservation saved.');if(fd.has('notify'))await notifyReservations(result.lessons,action==='edit')}
+ else if(action==='pay'||action==='correct_payment'){await rpc(action,{id,method:v.method,reference:v.reference,paid_at:parisISO(v.paid_at),reason:v.reason});await refresh('Payment recorded. Finance updated.')}
+ else if(action==='remove'||action==='void_payment'){await rpc(action,{id,reason:v.reason});await refresh(action==='remove'?'Class deleted.':'Erroneous payment voided; finance updated.')}
  else if(action==='meet'||action==='notes'){await rpc(action,{id,...v});await refresh('Saved.')}
  else if(action==='receipt'){
   const already=new Set(data.receipts.flatMap(r=>r.items.map(i=>i.id))),ls=data.lessons.filter(l=>l.email===v.email&&l.status==='completed'&&l.paid_at&&monthOf(l.starts_at)===v.period&&!already.has(l.id));
