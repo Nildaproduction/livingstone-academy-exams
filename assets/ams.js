@@ -10,13 +10,13 @@ const monthOf=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'
 const fmt=d=>d?paris.format(new Date(d))+' (Paris)':'—';
 const nowMonth=()=>monthOf(Date.now());
 const host=()=>document.getElementById('ams-content');
-let tab='overview',data=null,month=nowMonth(),notice='',busy=false,deepLinkUsed=false;
+let tab='overview',data=null,month=nowMonth(),notice='',busy=false,deepLinkUsed=false,profileIndex=null,profileFilter=null,returnProfile=null;
 function $ (id){return document.getElementById('ams-'+id)}
 async function rpc(action,payload={}){const {data,error}=await db.rpc('la_ams_portal',{p_action:action,p_data:payload});if(error)throw Error(error.message);return data}
 async function termRPC(action,payload={}){const {data,error}=await db.rpc('la_ams_terms',{p_action:action,p_data:payload});if(error)throw Error(error.message);return data}
 async function loadAMS(){const [a,terms]=await Promise.all([rpc('home'),termRPC('home')]);return {...a,terms}}
 const opts=()=>[...new Map((selectedStudent||[]).filter(s=>s.email).map(s=>[s.email.toLowerCase(),s])).values()].map(s=>'<option value="'+E(s.email.toLowerCase())+'">'+E(s.name)+' · '+E(s.email)+'</option>').join('');
-const studentSelect=()=>'<label>Student<select name="email" required><option value="">Select student</option>'+opts()+'</select></label>';
+const studentSelect=()=>{const fixed=T&&tab==='reservations'&&profileFilter;if(fixed){const p=(selectedStudent||[]).find(s=>s.email?.toLowerCase()===profileFilter);return '<label>Student<input value="'+E(p?.name||profileFilter)+'" readonly><input type="hidden" name="email" value="'+E(profileFilter)+'"></label>'}return '<label>Student<select name="email" required><option value="">Select student</option>'+opts()+'</select></label>'};
 const btn=(label,action,id='',secondary=false)=>'<button type="button" class="'+(secondary?'secondary':'')+'" data-ams="'+E(action)+'" data-id="'+E(id)+'">'+E(label)+'</button>';
 const empty=(message)=>'<p class="muted">'+E(message)+'</p>';
 const heading=(title,subtitle='')=>'<div class="ams-title"><h2>'+E(title)+'</h2>'+(subtitle?'<p class="muted">'+E(subtitle)+'</p>':'')+'</div>';
@@ -37,18 +37,35 @@ function rings(d){
 function mount(){
  if(document.getElementById('ams-entry'))return;
  const card=document.createElement('section');card.id='ams-entry';card.className='ams-entry';
- card.innerHTML='<div class="row"><div><small class="tag">LIVINGSTONE ACADEMY</small><h2>'+tr('Academic Management System','Mon espace de cours')+'</h2><p class="muted">'+tr('Reservations · Finance · Receipts · Homework','Cours réservés · Devoirs · Paiements · Reçus')+'</p></div>'+btn(tr('Open AMS','Ouvrir mon espace'),'open')+'</div><div id="ams-home-rings"></div>';
+ card.innerHTML='<div class="row"><div><small class="tag">LIVINGSTONE ACADEMY</small><h2>'+tr('Academic Management System','Mon espace de cours')+'</h2><p class="muted">'+tr('Reservations · Finance · Receipts · Homework','Cours réservés · Devoirs · Paiements · Reçus')+'</p></div>'+btn(tr('Open AMS','Ouvrir mon espace'),'open')+'</div><div id="ams-home-rings"></div><div id="ams-home-classes"></div>';
  const first=app.querySelector('section');if(first)first.after(card);else app.prepend(card);
- card.addEventListener('click',e=>{if(e.target.closest('[data-ams="open"]'))open('overview')});
+ let studentSnapshot=null;card.addEventListener('click',e=>{const b=e.target.closest('[data-ams]');if(!b)return;if(b.dataset.ams==='open')open('overview');if(b.dataset.ams==='home-room'){const l=studentSnapshot?.lessons.find(x=>x.id===b.dataset.id);if(l)launchClassroom(l,studentSnapshot)}});
  if(!T&&!deepLinkUsed&&new URLSearchParams(location.search).get('ams')==='reservations'){deepLinkUsed=true;queueMicrotask(()=>open('reservations'));return}
- if(!T)rpc('home').then(d=>{if(view==='home'&&document.getElementById('ams-home-rings'))document.getElementById('ams-home-rings').innerHTML=rings(d)}).catch(()=>{});
+ if(!T)rpc('home').then(d=>{if(view==='home'&&document.getElementById('ams-home-rings')){studentSnapshot=d;document.getElementById('ams-home-rings').innerHTML=rings(d);const upcoming=d.lessons.filter(l=>l.status==='reserved').sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at)).slice(0,3);document.getElementById('ams-home-classes').innerHTML='<div class="ams-student-next"><h3>Mes prochains cours</h3>'+(upcoming.map(l=>'<article class="ams-card"><div class="row"><div><h3>'+E(l.title)+'</h3><small>'+E(fmt(l.starts_at)+' · '+l.duration+' min')+'</small></div>'+btn('Rejoindre la salle','home-room',l.id)+'</div></article>').join('')||empty('Aucun cours réservé.'))+'</div>'}}).catch(()=>{});
+
 }
+function mountStudentRecord(i){
+ const student=selectedStudent?.[i];if(!T||!student?.email)return;profileIndex=i;
+ const section=document.createElement('section');section.id='ams-profile-record';section.className='ams-profile-record';section.dataset.email=student.email.toLowerCase();
+ section.innerHTML='<div class="row"><h2>Classes & learning</h2>'+btn('Reserve a class','profile-reserve')+'</div><p id="ams-notice" role="status"></p><div id="ams-profile-content">'+empty('Loading this student’s reservations…')+'</div>';
+ const first=app.querySelector('section');if(first)first.after(section);else app.prepend(section);
+ section.addEventListener('click',e=>{const b=e.target.closest('[data-ams]');if(!b)return;if(b.dataset.ams==='profile-reserve'){open('reservations',student.email.toLowerCase(),i);return}if(b.dataset.ams==='profile-refresh'){task(()=>refresh('Student classes refreshed.'));return}click(e)});
+ loadAMS().then(d=>{if(view==='studentRecord'&&document.getElementById('ams-profile-record')===section){data=d;renderProfile()}}).catch(e=>{if(section.isConnected)section.querySelector('#ams-profile-content').textContent='Unable to load classes: '+e.message});
+}
+function renderProfile(){
+ const section=document.getElementById('ams-profile-record'),host=document.getElementById('ams-profile-content');if(!section||!host||!data||view!=='studentRecord')return;
+ const email=section.dataset.email,lessons=data.lessons.filter(l=>l.email===email).sort((a,b)=>{const x=a.status==='reserved'?0:1,y=b.status==='reserved'?0:1;return x-y||(x===0?new Date(a.starts_at)-new Date(b.starts_at):new Date(b.starts_at)-new Date(a.starts_at))});
+ const assigned=data.homework.filter(h=>h.email===email),paid=lessons.filter(l=>l.paid_at).reduce((s,l)=>s+l.amount_cents,0);
+ host.innerHTML='<div class="ams-profile-metrics">'+stat('Reserved classes',lessons.filter(l=>l.status==='reserved').length)+stat('Completed',lessons.filter(l=>l.status==='completed').length)+stat('Paid lessons',euro(paid))+stat('Homework',assigned.length)+'</div><div class="row"><h3>Class reservations</h3>'+btn('Refresh','profile-refresh','',true)+'</div>'+(lessons.length?lessons.map(lessonCard).join(''):empty('No classes reserved for this student. Use Reserve a class to add one.'))+(assigned.length?'<h3>Homework</h3>'+assigned.map(homeworkCard).join(''):'');
+}
+const originalRecord=studentRecord;
+studentRecord=function(i){originalRecord(i);if(T)mountStudentRecord(i)};
 const originalTeacher=teacherHome, originalStudent=studentHome;
 teacherHome=function(){originalTeacher();mount()};studentHome=function(){originalStudent();mount()};if(view==='home'&&home)mount();
-async function open(next='overview'){
- view='ams';tab=next; data=null;app.innerHTML='<section class="ams-shell"><div class="row"><div><small class="tag">LIVINGSTONE ACADEMY</small><h2>Academic Management System</h2></div><div>'+btn(tr('Examination Centre','Centre d’examen'),'back','',true)+btn(tr('Refresh','Actualiser'),'refresh','',true)+'</div></div><nav id="ams-nav" aria-label="AMS modules"></nav><p id="ams-notice" role="status" aria-live="polite"></p><div id="ams-content">'+empty(tr('Loading…','Chargement…'))+'</div></section>';
+async function open(next='overview',email=null,fromProfile=null){
+ profileFilter=T?email:null;returnProfile=T?fromProfile:null;view='ams';tab=next; data=null;app.innerHTML='<section class="ams-shell"><div class="row"><div><small class="tag">LIVINGSTONE ACADEMY</small><h2>Academic Management System</h2></div><div>'+btn(returnProfile!==null?'Back to student':tr('Examination Centre','Centre d’examen'),'back','',true)+btn(tr('Refresh','Actualiser'),'refresh','',true)+'</div></div><nav id="ams-nav" aria-label="AMS modules"></nav><p id="ams-notice" role="status" aria-live="polite"></p><div id="ams-content">'+empty(tr('Loading…','Chargement…'))+'</div></section>';
  const shell=app.querySelector('.ams-shell');shell.addEventListener('click',click);shell.addEventListener('submit',submit);shell.addEventListener('change',change);
- try{data=await loadAMS();if(view==='ams'){if(!T&&next==='reservations'){const requested=new URLSearchParams(location.search).get('month');const upcoming=data.lessons.filter(l=>l.status==='reserved'&&new Date(l.starts_at)>=new Date()).sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at));if(/^\d{4}-(0[1-9]|1[0-2])$/.test(requested||''))month=requested;else if(upcoming.length)month=monthOf(upcoming[0].starts_at)}render()}}catch(e){showNotice(e.message,true)}
+ try{data=await loadAMS();if(view==='ams'){if(T&&profileFilter&&next==='reservations'){const nextClass=data.lessons.filter(l=>l.email===profileFilter&&l.status==='reserved').sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at))[0];month=nextClass?monthOf(nextClass.starts_at):nowMonth()}if(!T&&next==='reservations'){const requested=new URLSearchParams(location.search).get('month');const upcoming=data.lessons.filter(l=>l.status==='reserved'&&new Date(l.starts_at)>=new Date()).sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at));if(/^\d{4}-(0[1-9]|1[0-2])$/.test(requested||''))month=requested;else if(upcoming.length)month=monthOf(upcoming[0].starts_at)}render()}}catch(e){showNotice(e.message,true)}
 }
 const nav=T?[['overview','Overview'],['reservations','Reservations'],['finance','Finance Centre'],['receipts','Receipts'],['homework','Homework'],['terms','Term results']]:[['overview','Tableau de bord'],['reservations','Calendrier'],['finance','Paiements'],['receipts','Reçus'],['homework','Devoirs'],['terms','Résultats du trimestre']];
 function render(){
@@ -63,7 +80,7 @@ function lessonCard(l){
  let a='<article class="ams-card"><div class="row"><div><span class="ams-pill">'+E(statusText(l))+'</span><h3>'+E(l.title)+'</h3><small>'+E((T?l.student_name+' · ':'')+fmt(l.starts_at)+' · '+l.duration+' min')+'</small></div><div><b>'+euro(l.amount_cents)+'</b><br><small>'+E(paid)+'</small></div></div>';
  if(l.payment_due_at&&!l.paid_at)a+='<p class="muted">'+E(tr('Payment due: ','Paiement avant : ')+fmt(l.payment_due_at))+'</p>';
  if(l.paid_at)a+='<p class="muted">'+E(tr('Payment received: ','Paiement reçu : ')+fmt(l.paid_at)+' · '+(l.payment_method||''))+'</p>';
- if(l.status==='reserved')a+=btn(tr('Join classroom','Rejoindre le cours'),'room',l.id);
+ if(l.status==='reserved')a+=btn(tr('Open virtual classroom','Rejoindre la salle de classe'),'room',l.id);else if(['completed','absent'].includes(l.status))a+=btn(tr('Classroom archive','Archives du cours'),'room',l.id,true);
  if(T){
   if(l.status==='reserved')a+='<p class="muted">'+(l.email_sent_at?'Reservation email accepted by Gmail · '+E(fmt(l.email_sent_at)):'Reservation email not yet confirmed sent')+'</p>'+btn(l.email_sent_at?'Review resend':'Send reservation email','reservation-email',l.id,true);
   if(l.status==='reserved')a+=(new Date(l.starts_at)<=new Date()?btn('Complete','status-completed',l.id)+btn('Absent','status-absent',l.id,true):'')+(!l.paid_at?btn('Cancel','status-cancelled',l.id,true):'');
@@ -83,8 +100,8 @@ function overview(){
  return heading(tr('Academy overview','Votre apprentissage'))+(T?'<div class="ams-stats">'+stat('Reserved classes',up.length)+stat('Completed classes',lessons.filter(l=>l.status==='completed').length)+stat('Confirmed revenue',euro(lessons.filter(l=>l.paid_at).reduce((s,l)=>s+l.amount_cents,0)))+stat('Awaiting review',hw.filter(h=>h.submission&&!h.submission.released_at).length)+'</div>':rings(data))+'<h3 class="ams-subheading">'+tr('Next classes','Prochains cours')+'</h3>'+(up.slice(0,4).map(lessonCard).join('')||empty(tr('No reserved classes.','Aucun cours réservé.')))+'<h3 class="ams-subheading">'+tr('Homework','Devoirs')+'</h3>'+(hw.slice(0,4).map(homeworkCard).join('')||empty(tr('No homework assigned.','Aucun devoir attribué.')));
 }
 function reservations(){
- const list=data.lessons.filter(l=>monthOf(l.starts_at)===month).sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at));
- return heading(tr('Class Reservation Centre','Calendrier des cours'),tr('Schedules are shown in Europe/Paris time.','Horaires affichés en heure de Paris.'))+(T?'<details class="ams-panel" open><summary>Reserve a class</summary><form data-form="reserve">'+studentSelect()+'<label>Class title<input name="title" maxlength="200" value="English lesson" required></label><div class="ams-fields"><label>Date and time (Paris)<input name="starts_at" type="datetime-local" required></label><label>Duration (minutes)<input name="duration" type="number" min="15" max="480" step="15" value="60" required></label><label>Hourly rate (EUR)<input name="rate" type="number" min="0" max="1000" step="0.01" required></label><label>Weekly occurrences<input name="repeats" type="number" min="1" max="12" value="1" required></label></div><label>Payment due date and time (optional, Paris)<input name="payment_due_at" type="datetime-local"></label><small>For weekly classes, each due date repeats weekly.</small>'+meetFields(null)+notifyField+'<button>Reserve class</button></form></details>':'')+'<label class="ams-month">'+tr('Calendar month','Mois du calendrier')+'<input id="ams-month" type="month" value="'+E(month)+'"></label>'+calendar(list)+(list.map(lessonCard).join('')||empty(tr('No classes this month.','Aucun cours ce mois-ci.')));
+ const list=data.lessons.filter(l=>(!profileFilter||l.email===profileFilter)&&monthOf(l.starts_at)===month).sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at));
+ return heading(profileFilter?'Reservations · '+((selectedStudent||[]).find(s=>s.email?.toLowerCase()===profileFilter)?.name||profileFilter):tr('Class Reservation Centre','Calendrier des cours'),tr('Schedules are shown in Europe/Paris time.','Horaires affichés en heure de Paris.'))+(T?'<details class="ams-panel" open><summary>Reserve a class</summary><form data-form="reserve">'+studentSelect()+'<label>Class title<input name="title" maxlength="200" value="English lesson" required></label><div class="ams-fields"><label>Date and time (Paris)<input name="starts_at" type="datetime-local" required></label><label>Duration (minutes)<input name="duration" type="number" min="15" max="480" step="15" value="60" required></label><label>Hourly rate (EUR)<input name="rate" type="number" min="0" max="1000" step="0.01" required></label><label>Weekly occurrences<input name="repeats" type="number" min="1" max="12" value="1" required></label></div><label>Payment due date and time (optional, Paris)<input name="payment_due_at" type="datetime-local"></label><small>For weekly classes, each due date repeats weekly.</small>'+meetFields(null)+notifyField+'<button>Reserve class</button></form></details>':'')+'<label class="ams-month">'+tr('Calendar month','Mois du calendrier')+'<input id="ams-month" type="month" value="'+E(month)+'"></label>'+calendar(list)+(list.map(lessonCard).join('')||empty(tr('No classes this month.','Aucun cours ce mois-ci.')));
 }
 function calendar(list){
  const [y,m]=month.split('-').map(Number);if(!y||!m)return '';
@@ -130,10 +147,20 @@ const methodOptions=m=>['Bank transfer','Cash','Card','Other'].map(x=>'<option'+
 function editFields(l){
  return '<label>Class title<input name="title" maxlength="200" value="'+E(l.title)+'" required></label><div class="ams-fields"><label>Date and time (Paris)<input type="datetime-local" name="starts_at" value="'+E(parisLocal(l.starts_at))+'" required></label><label>Duration (minutes)<input type="number" name="duration" min="15" max="480" value="'+l.duration+'" '+(l.paid_at?'readonly':'')+' required></label><label>Hourly rate (EUR)<input name="rate" type="number" min="0" max="1000" step=".01" value="'+(l.rate_cents/100).toFixed(2)+'" '+(l.paid_at?'readonly':'')+' required></label><label>Payment due (optional, Paris)<input type="datetime-local" name="payment_due_at" value="'+E(parisLocal(l.payment_due_at))+'"></label></div>'+meetFields(l)+reasonField+(l.status==='reserved'?notifyField:'');
 }
-function launchClassroom(l){
- const ready=validMeet(l);
- modal(tr('Livingstone Academy classroom','Salle de classe · Livingstone Academy'),'<div class="ams-classroom"><div class="ams-room-brand"><img src="assets/livingstone-monogram.png" alt="Livingstone Academy"><div><small class="tag">LIVINGSTONE ACADEMY</small><h2>'+E(l.title)+'</h2><p>'+E(fmt(l.starts_at)+' · '+l.duration+' min')+'</p></div></div><div class="ams-room-call"><div class="ams-room-icon">▣</div><h3>'+tr('Live classroom','Salle de cours en direct')+'</h3><p>'+tr('Video provided by Google Meet. The Academy classroom stays open while the secure call opens in a separate window or tab.','La vidéo est assurée par Google Meet. Votre espace Academy reste ouvert pendant l’appel dans une fenêtre ou un onglet séparé.')+'</p>'+(ready?'<a class="btn" href="'+E(l.meet_url)+'" target="_blank" rel="noopener noreferrer">'+tr('Open call again','Ouvrir l’appel')+'</a>':empty(tr('The teacher has not added the meeting room yet.','Le professeur n’a pas encore ajouté la salle de réunion.')) )+'</div>'+(l.notes?'<h3>'+tr('Lesson notes','Notes de cours')+'</h3><p class="ams-pre">'+E(l.notes)+'</p>':'')+'</div>');
- if(ready)window.open(l.meet_url,'_blank','popup,width=1120,height=820,noopener,noreferrer');
+async function launchClassroom(l,snapshot=data){
+ if(!window.LAClassroom){showNotice('The classroom update has not loaded. Refresh the page.',true);return}
+ closeModal();
+ const homework=(snapshot?.homework||[]).filter(h=>h.email===l.email);
+ await window.LAClassroom.open({lesson:l,homework,
+  downloadNotes:async lesson=>(await notesPDF(lesson)).save('Livingstone_Academy_Notes.pdf'),
+  downloadHomework:async h=>(await homeworkPDF(h)).save('Livingstone_Academy_Homework.pdf'),
+  refreshHomework:async()=>{const updated=await rpc('home');return updated.homework.filter(h=>h.email===l.email)},
+  submitHomework:!T?async(h,fd)=>{const answers=Object.fromEntries(h.questions.map((q,i)=>[i,fd.get('q'+i)||'']));let attachment=null;const file=fd.get('file');if(file?.size){if(file.size>5242880||!['application/pdf','image/jpeg','image/png','text/plain'].includes(file.type))throw Error('PDF, JPG, PNG ou TXT, 5 Mo maximum.');const {data:session}=await db.auth.getSession();const uid=session.session?.user.id;if(!uid)throw Error('Connectez-vous à nouveau.');attachment=uid+'/'+h.id+'/'+crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9_.-]/g,'_');const {error}=await db.storage.from('la-ams-homework').upload(attachment,file,{upsert:false});if(error)throw error}await rpc('submit',{id:h.id,answers,attachment});const updated=await rpc('home');return updated.homework.filter(h=>h.email===l.email)}:undefined,
+  reviewHomework:T?async(h,v)=>{await rpc('review',{id:h.id,...v});const updated=await rpc('home');return updated.homework.filter(h=>h.email===l.email)}:undefined,
+  saveNotes:T?async notes=>{await rpc('notes',{id:l.id,notes})}:undefined,
+  assignHomework:T?async v=>{const questions=(v.questions||'').split(/\r?\n/).filter(x=>x.trim()).map(x=>{const j=x.lastIndexOf('|');if(j<1||!x.slice(j+1).trim())throw Error('Each online question requires a | and an expected answer.');return {prompt:x.slice(0,j).trim(),answer:x.slice(j+1).trim()}});await rpc('assign',{email:l.email,title:v.title,instructions:v.instructions,due_at:parisISO(v.due_at),term:v.term,questions});const updated=await rpc('home');return updated.homework.filter(h=>h.email===l.email)}:undefined,
+  onClose:()=>{if(view==='ams'||view==='studentRecord')refresh('').catch(e=>showNotice(e.message,true))}
+ });
 }
 function createMeetRoom(b){
  if(!T||!userProfile?.teacher)return;
@@ -182,17 +209,17 @@ async function notifyReservations(list,update=false){
   try{await recordReservationEmail(list,messageId)}catch(e){showNotice('Gmail accepted the email, but the delivery log failed. Check Sent; do not resend automatically.',true)}
  }catch(e){showNotice('Class saved. Email not confirmed: '+e.message+' Check Gmail Sent before retrying.',true)}
 }
-async function refresh(message=''){data=await loadAMS();if(view==='ams'){closeModal();render();showNotice(message)}}
+async function refresh(message=''){data=await loadAMS();if(view==='ams'||view==='studentRecord'){closeModal();if(view==='ams')render();else renderProfile();showNotice(message)}}
 async function task(fn){if(busy)return;busy=true;try{await fn()}catch(e){const target=$('dialog-error');if(target)target.textContent=e.message;else showNotice(e.message,true)}finally{busy=false}}
 async function change(e){if(e.target.id==='ams-month'){month=e.target.value;render()}if(e.target.id==='ams-note-file'&&e.target.files[0]){try{if(e.target.files[0].size>40000)throw Error('Text file exceeds 40 KB.');$('note-text').value=await e.target.files[0].text()}catch(x){$('dialog-error').textContent=x.message}}}
 async function click(e){
  const b=e.target.closest('[data-ams]');if(!b)return;const action=b.dataset.ams,id=b.dataset.id,l=data?.lessons.find(x=>x.id===id),r=data?.receipts.find(x=>x.id===id),h=data?.homework.find(x=>x.id===id);
  if(action==='close'){closeModal();return}
- if(action==='back'){closeModal();data=null;await run(loadHome);return}
+ if(action==='back'){closeModal();data=null;if(returnProfile!==null){const i=returnProfile;returnProfile=null;profileFilter=null;studentRecord(i)}else await run(loadHome);return}
  if(action==='tab'){tab=id;render();return}
  if(action==='refresh'){await task(()=>refresh(''));return}
  if(action==='make-meet'){createMeetRoom(b);return}
- if(action==='room'&&l){launchClassroom(l);return}
+ if(action==='room'&&l){await launchClassroom(l);return}
  if(action==='reservation-email'&&l){composeReservation([l],!!l.email_sent_at);return}
  if(action==='edit'&&l){modal('Edit class',form('edit',editFields(l),id));return}
  if(action==='remove'&&l){modal('Delete class','<p>'+E(l.student_name+' · '+l.title+' · '+fmt(l.starts_at))+'</p><p>This class will disappear from the student calendar and finance centre. The private audit record is retained.</p>'+form('remove',reasonField+'<label class="ams-check"><input type="checkbox" required> Confirm deletion of this unpaid class</label>',id));return}
