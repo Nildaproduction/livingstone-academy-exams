@@ -21,7 +21,7 @@ function buildAcademyPDF(kind,x,questions,expected,logo){
  if(kind===0){
   fill(C.cream);doc.rect(0,0,W,H,'F');stroke(C.gold);doc.setLineWidth(.85);doc.rect(6,6,W-12,H-12);doc.setLineWidth(.25);doc.rect(9,9,W-18,H-18);
   fill(C.navy);doc.triangle(0,0,49,0,0,49,'F');doc.triangle(W,H,W-49,H,W,H-49,'F');stroke(C.gold);doc.setLineWidth(.7);doc.line(0,52,52,0);doc.line(W-52,H,W,H-52);
-  seal(W/2-14,12,28);ink(C.navy);centered('LIVINGSTONE ACADEMY',46,13,'helvetica','bold');ink(C.gold);centered('Learn · Grow · Achieve',52,9);
+  seal(W/2-14,12,28);ink(C.navy);centered('LIVINGSTONE ACADEMY',46,13,'helvetica','bold');ink(C.gold);centered('LEARN  •  GROW  •  ACHIEVE',52,9);
   ink(C.navy);centered('Certificate of Achievement',68,31,'times','normal');ink(C.muted);centered('This certificate is awarded to',78,11);
   ink(C.navy);f(30,'times','bold');let nlines=doc.splitTextToSize(name,235);if(nlines.length>1)f(22,'times','bold');nlines=doc.splitTextToSize(name,235);doc.text(nlines,W/2,nlines.length>1?89:94,{align:'center'});
   stroke(C.gold);doc.setLineWidth(.35);doc.line(62,103,W-62,103);
@@ -104,8 +104,7 @@ async function laBrandedPDF({title,subtitle='',student='',level='',filename='Liv
   d.setFillColor(...C.navy);d.rect(0,0,W,37,'F');d.setFillColor(...C.gold);d.rect(0,37,W,1.2,'F');
   d.addImage(logo,'PNG',14,5,27,27,'LA-SEAL','FAST');
   d.setTextColor(...C.white);f(13,'times','bold');d.text('LIVINGSTONE ACADEMY',47,13);
-  f(8);d.text('Office of Administration  |  livingstonmwaki12@gmail.com',47,19);
-  d.setTextColor(...C.gold);d.text('Learn · Grow · Achieve',47,24);
+  f(8);d.text('hellolivingstoneacademy@gmail.com',47,19);
   f(17,'times','normal');const tl=d.splitTextToSize(title,148);d.text(tl,47,28);
   y=47;
  }
