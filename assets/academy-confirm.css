@@ -16,11 +16,11 @@
 }
 .la-confirm-dialog .la-confirm-emblem::before {
   content: ''; position: absolute; inset: 4px; border: 1px solid #debf73a0; border-radius: 50%;
-  box-shadow: 0 0 23px #c7a24735; animation: la-confirm-halo 1.65s ease-out 2 both;
+  box-shadow: 0 0 23px #c7a24735; animation: la-confirm-halo 4s ease-in-out infinite;
 }
 .la-confirm-dialog .la-confirm-emblem img {
   display: block; position: relative; width: 90px; height: 90px; object-fit: contain;
-  filter: drop-shadow(0 5px 10px #0004); animation: la-confirm-emblem .65s cubic-bezier(.2,.7,.3,1) both;
+  filter: drop-shadow(0 5px 10px #0004); animation: la-confirm-emblem .65s cubic-bezier(.2,.7,.3,1) both, la-confirm-breathe 4s ease-in-out .65s infinite;
 }
 .la-confirm-dialog .la-confirm-brand {
   color: #d9bd78; font-family: Georgia, 'Times New Roman', serif;
@@ -42,6 +42,7 @@
 .la-confirm-dialog .la-confirm-actions button:focus-visible { outline:2px solid #f5d98e; outline-offset:4px; }
 @keyframes la-confirm-enter { from { opacity:0; transform:translateY(9px) scale(.97); } to { opacity:1; transform:none; } }
 @keyframes la-confirm-emblem { from { opacity:0; transform:scale(.78) rotate(-8deg); } to { opacity:1; transform:none; } }
-@keyframes la-confirm-halo { 0% { opacity:.25; transform:scale(.9); } 55% { opacity:.8; transform:scale(1.06); } 100% { opacity:.4; transform:scale(1); } }
+@keyframes la-confirm-halo { 0%,100% { opacity:.4; transform:scale(1); } 50% { opacity:.8; transform:scale(1.06); } }
+@keyframes la-confirm-breathe { 0%,100% { transform:scale(1); filter:drop-shadow(0 5px 10px #0004); } 50% { transform:scale(1.035); filter:drop-shadow(0 0 11px #d9bd7870); } }
 @media (max-width:480px) { .la-confirm-dialog .la-confirm-card { padding:24px 18px 22px; } .la-confirm-dialog h2 { font-size:19px; } }
 @media (prefers-reduced-motion:reduce) { .la-confirm-dialog[open], .la-confirm-dialog .la-confirm-emblem::before, .la-confirm-dialog .la-confirm-emblem img { animation:none; } .la-confirm-dialog .la-confirm-actions button { transition:none; } }

@@ -2,7 +2,7 @@
 .la-ui-emblem,
 .lac-brand > img[src*="livingstone-monogram.png"] {
   transform-origin: 50% 50%;
-  animation: la-emblem-reveal .82s cubic-bezier(.2,.75,.25,1) both, la-emblem-glow 2.2s ease-in-out .82s 2;
+  animation: la-emblem-reveal .82s cubic-bezier(.2,.75,.25,1) both, la-emblem-glow 4s ease-in-out .82s infinite;
 }
 .la-campus-loading .la-ui-emblem { animation:none; }
 
@@ -34,8 +34,8 @@
   to{opacity:1;transform:scale(1) rotate(0)}
 }
 @keyframes la-emblem-glow {
-  0%,100%{filter:drop-shadow(0 0 0 #c7a24700)}
-  50%{filter:drop-shadow(0 0 11px #d9bd7870)}
+  0%,100%{transform:scale(1);filter:drop-shadow(0 0 0 #c7a24700)}
+  50%{transform:scale(1.035);filter:drop-shadow(0 0 11px #d9bd7870)}
 }
 @keyframes la-campus-halo {
   0%{opacity:.2;transform:scale(.92)}
