@@ -1,0 +1,1 @@
+(function(){'use strict';const client=supabase.createClient('https://gvufphsasaalzzhfjaqt.supabase.co','sb_publishable_c7ZpZdSvKVksE8nayJGI_A_CIwbWuhz',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});window.LAPhoneScan.phone(client).catch(e=>document.getElementById('scan-status').textContent=e.message);})();
