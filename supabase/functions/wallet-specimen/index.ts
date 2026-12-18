@@ -18,8 +18,9 @@ async function loadKey() {const raw=Deno.env.get('GOOGLE_WALLET_SERVICE_ACCOUNT_
 async function request(url, init) {return fetch(url,{...init,redirect:'error',signal:AbortSignal.timeout(15000)});}
 Deno.serve(async req=>{
   if(req.method!=='POST') return respond(405,{error:'method_not_allowed'});
-  const serviceRole=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if(!serviceRole||!await safeEqual(req.headers.get('Authorization')??'', 'Bearer '+serviceRole)) return respond(403,{error:'operator_only'});
+  // Service-to-service auth: no user JWT is accepted; validate the exact named secret before processing.
+  let operatorKey;try {operatorKey=JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS')??'{}').default;}catch {}
+  if(typeof operatorKey!=='string'||!operatorKey.startsWith('sb_secret_')||!await safeEqual(req.headers.get('apikey')??'',operatorKey)) return respond(403,{error:'operator_only'});
   let body;try {body=await req.json();} catch {return respond(400,{error:'invalid_json'});}
   if(!body||Object.keys(body).length!==1||body.action!=='create_specimen') return respond(400,{error:'specimen_only'});
   let key;try {key=await loadKey();} catch {return respond(503,{error:'wallet_configuration_invalid'});}
