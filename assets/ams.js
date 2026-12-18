@@ -47,7 +47,7 @@ function mount(){
 function mountStudentRecord(i){
  const student=selectedStudent?.[i];if(!T||!student?.email)return;profileIndex=i;
  const section=document.createElement('section');section.id='ams-profile-record';section.className='ams-profile-record';section.dataset.email=student.email.toLowerCase();
- section.innerHTML='<div class="row"><h2>Classes & learning</h2>'+btn('Reserve a class','profile-reserve')+'</div><p id="ams-notice" role="status"></p><div id="ams-profile-content">'+empty('Loading this student’s reservations…')+'</div>';
+ section.innerHTML='<div class="row"><h2>Classes & learning</h2>'+btn('Reserve a class','profile-reserve')+btn('Scan historical classes','scan-history',student.email,true)+'</div><p id="ams-notice" role="status"></p><div id="ams-profile-content">'+empty('Loading this student’s reservations…')+'</div>';
  const first=app.querySelector('section');if(first)first.after(section);else app.prepend(section);
  section.addEventListener('click',e=>{const b=e.target.closest('[data-ams]');if(!b)return;if(b.dataset.ams==='profile-reserve'){open('reservations',student.email.toLowerCase(),i);return}if(b.dataset.ams==='profile-refresh'){task(()=>refresh('Student classes refreshed.'));return}click(e)});
  loadAMS().then(d=>{if(view==='studentRecord'&&document.getElementById('ams-profile-record')===section){data=d;renderProfile()}}).catch(e=>{if(section.isConnected)section.querySelector('#ams-profile-content').textContent='Unable to load classes: '+e.message});
@@ -101,7 +101,7 @@ function overview(){
 }
 function reservations(){
  const list=data.lessons.filter(l=>(!profileFilter||l.email===profileFilter)&&monthOf(l.starts_at)===month).sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at));
- return heading(profileFilter?'Reservations · '+((selectedStudent||[]).find(s=>s.email?.toLowerCase()===profileFilter)?.name||profileFilter):tr('Class Reservation Centre','Calendrier des cours'),tr('Schedules are shown in Europe/Paris time.','Horaires affichés en heure de Paris.'))+(T?'<details class="ams-panel" open><summary>Reserve a class</summary><form data-form="reserve">'+studentSelect()+'<label>Class title<input name="title" maxlength="200" value="English lesson" required></label><div class="ams-fields"><label>Date and time (Paris)<input name="starts_at" type="datetime-local" required></label><label>Duration (minutes)<input name="duration" type="number" min="15" max="480" step="15" value="60" required></label><label>Hourly rate (EUR)<input name="rate" type="number" min="0" max="1000" step="0.01" required></label><label>Weekly occurrences<input name="repeats" type="number" min="1" max="12" value="1" required></label></div><label>Payment due date and time (optional, Paris)<input name="payment_due_at" type="datetime-local"></label><small>For weekly classes, each due date repeats weekly.</small>'+meetFields(null)+notifyField+'<button>Reserve class</button></form></details>':'')+'<label class="ams-month">'+tr('Calendar month','Mois du calendrier')+'<input id="ams-month" type="month" value="'+E(month)+'"></label>'+calendar(list)+(list.map(lessonCard).join('')||empty(tr('No classes this month.','Aucun cours ce mois-ci.')));
+ return heading(profileFilter?'Reservations · '+((selectedStudent||[]).find(s=>s.email?.toLowerCase()===profileFilter)?.name||profileFilter):tr('Class Reservation Centre','Calendrier des cours'),tr('Schedules are shown in Europe/Paris time.','Horaires affichés en heure de Paris.'))+(T&&window.LAHistoryScanner?'<div class="ams-panel"><h3>Historical class scanner</h3><p>Scan class records or Superprof screenshots and review past lessons before importing.</p>'+btn('Scan historical classes','scan-history',profileFilter||'',true)+'</div>':'')+(T?'<details class="ams-panel" open><summary>Reserve a class</summary><form data-form="reserve">'+studentSelect()+'<label>Class title<input name="title" maxlength="200" value="English lesson" required></label><div class="ams-fields"><label>Date and time (Paris)<input name="starts_at" type="datetime-local" required></label><label>Duration (minutes)<input name="duration" type="number" min="15" max="480" step="15" value="60" required></label><label>Hourly rate (EUR)<input name="rate" type="number" min="0" max="1000" step="0.01" required></label><label>Weekly occurrences<input name="repeats" type="number" min="1" max="12" value="1" required></label></div><label>Payment due date and time (optional, Paris)<input name="payment_due_at" type="datetime-local"></label><small>For weekly classes, each due date repeats weekly.</small>'+meetFields(null)+notifyField+'<button>Reserve class</button></form></details>':'')+'<label class="ams-month">'+tr('Calendar month','Mois du calendrier')+'<input id="ams-month" type="month" value="'+E(month)+'"></label>'+calendar(list)+(list.map(lessonCard).join('')||empty(tr('No classes this month.','Aucun cours ce mois-ci.')));
 }
 function calendar(list){
  const [y,m]=month.split('-').map(Number);if(!y||!m)return '';
@@ -187,6 +187,21 @@ function createMeetRoom(b){
   client.requestAccessToken({prompt:'consent'});
  }catch(e){done(e.message)}
 }
+function historyCalendarBackup(records){
+ if(!T||!userProfile?.teacher||!window.LAHistoryScanner)return Promise.reject(Error('Teacher account required.'));
+ const id=typeof laGmailClientId==='function'?laGmailClientId():'';
+ if(!id||!window.google?.accounts?.oauth2)return Promise.reject(Error('Connect the official Academy Google account in Communication Centre first, or use the .ics backup.'));
+ const scopes='https://www.googleapis.com/auth/calendar.events.owned https://www.googleapis.com/auth/userinfo.email';
+ return new Promise((resolve,reject)=>{try{
+ const client=google.accounts.oauth2.initTokenClient({client_id:id,scope:scopes,login_hint:LA_GMAIL_SENDER,include_granted_scopes:false,error_callback:()=>reject(Error('Google Calendar authorization was not completed.')),callback:async response=>{try{
+ if(response.error||!response.access_token||!google.accounts.oauth2.hasGrantedAllScopes(response,...scopes.split(' ')))throw Error('Google Calendar permission was not granted.');
+ const r=await fetch('https://www.googleapis.com/oauth2/v2/userinfo',{headers:{Authorization:'Bearer '+response.access_token},cache:'no-store'}),info=await r.json();
+ if(!r.ok||String(info.email||'').toLowerCase()!==LA_GMAIL_SENDER||info.verified_email!==true)throw Error('Authorize the official Academy Google account only.');
+ if(!userProfile?.teacher)throw Error('Teacher session ended.');
+ resolve(await window.LAHistoryScanner.syncGoogle(records,response.access_token));
+ }catch(e){reject(e)}}});client.requestAccessToken({prompt:'consent'});
+ }catch(e){reject(e)}});
+}
 function reservationMessage(list,update=false){
  const l=list[0],plural=list.length>1;
  return {type:'reservation',reservationMonth:monthOf(l.starts_at),student:{name:l.student_name,email:l.email},recipient:l.email,record:null,selected:new Set(),files:[],generated:new Map(),subject:'Livingstone Academy | '+(update?'Modification de cours':'Confirmation de réservation'),title:update?'Votre réservation a été modifiée':plural?'Vos cours sont réservés':'Votre cours est réservé',body:'Bonjour '+l.student_name+',\n\n'+(update?'Votre réservation a été mise à jour :':plural?'Vos cours d’anglais ont été réservés :':'Votre cours d’anglais a été réservé :')+'\n\n'+list.map(x=>'• '+x.title+' — '+fmt(x.starts_at)+' ('+x.duration+' min)').join('\n')+'\n\nCliquez sur « Accéder à votre compte », puis connectez-vous avec votre adresse email habituelle et votre mot de passe existant. Retrouvez les réservations dans votre calendrier et rejoignez votre cours depuis la salle de classe Livingstone Academy.\n\nAdresse de connexion : '+l.email+'\nSi nécessaire, utilisez la procédure de mot de passe oublié sur le portail.'};
@@ -218,6 +233,7 @@ async function click(e){
  if(action==='back'){closeModal();data=null;if(returnProfile!==null){const i=returnProfile;returnProfile=null;profileFilter=null;studentRecord(i)}else await run(loadHome);return}
  if(action==='tab'){tab=id;render();return}
  if(action==='refresh'){await task(()=>refresh(''));return}
+ if(action==='scan-history'&&T&&userProfile?.teacher&&window.LAHistoryScanner){const students=[...new Map((selectedStudent||[]).filter(s=>s.email).map(s=>[s.email.toLowerCase(),s])).values()];window.LAHistoryScanner.open({students,email:id||profileFilter||'',existing:data?.lessons||[],rpc,refresh:()=>refresh('Historical reservation records refreshed.'),confirm:LAConfirm,calendarBackup:historyCalendarBackup});return}
  if(action==='make-meet'){createMeetRoom(b);return}
  if(action==='room'&&l){await launchClassroom(l);return}
  if(action==='reservation-email'&&l){composeReservation([l],!!l.email_sent_at);return}
