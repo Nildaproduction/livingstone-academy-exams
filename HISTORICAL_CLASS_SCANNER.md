@@ -9,3 +9,7 @@ After import, choose Back up to Google Calendar. This requires the Calendar API 
 Tests: node tests/class-scanner.cjs. Mock tests cover parser, French/English date formats, Paris daylight-saving transitions, validation, duplicate prevention, authenticated teacher gate, interruption reporting, calendar privacy and no invitations. Live OCR against actual handwriting/Superprof screenshots, phone camera behavior, actual Google OAuth/Calendar connection and production end-to-end test remain to be validated before release.
 
 No live data changes or emails have been made by this branch.
+
+## Real handwritten sample review
+
+A scanned PDF showed that general-purpose OCR is not reliable enough for this notebook's handwriting. The scanner now accepts PDF scans, renders pages within the browser, extracts PDF text if present, and reports low OCR confidence; it never imports without human review. Ordinal dates and class numbering are recognised, same-number existing classes are flagged, mismatched years and future dates are flagged, and existing/future rows may be omitted from the draft. The last confirmed lesson can fill blank time, duration and rate only on an explicit teacher action. No actual student source image, records, or extracted text are in this repository. Actual browser PDF OCR and external Calendar consent still need testing.
