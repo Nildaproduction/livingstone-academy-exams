@@ -1,0 +1,69 @@
+/* Livingstone Academy — shared digital campus emblem and opening sequence. */
+.la-ui-emblem,
+.lac-brand > img[src*="livingstone-monogram.png"] {
+  transform-origin: 50% 50%;
+  animation: la-emblem-reveal .82s cubic-bezier(.2,.75,.25,1) both, la-emblem-glow 2.2s ease-in-out .82s 2;
+}
+.la-campus-loading .la-ui-emblem { animation:none; }
+
+#la-campus-splash {
+  position:fixed; inset:0; z-index:2147483000; display:grid; place-items:center;
+  box-sizing:border-box; padding:24px; overflow:hidden; isolation:isolate;
+  background:radial-gradient(ellipse at 50% 42%,#263f57 0%,#122b43 48%,#081c31 100%);
+  color:#f8f3e6; text-align:center; font:15px system-ui,sans-serif;
+  /* If JavaScript or a dependency fails, this overlay never blocks access indefinitely. */
+  animation:la-campus-dismiss .26s ease 3.1s forwards;
+}
+#la-campus-splash .la-campus-mark {
+  position:relative; display:grid; place-items:center; width:156px; height:156px;
+  margin:0 auto 23px;
+}
+#la-campus-splash .la-campus-mark::before {
+  content:""; position:absolute; inset:5px; border:1px solid #dec27b80; border-radius:50%;
+  box-shadow:0 0 44px #c7a24738; animation:la-campus-halo 1.45s ease-out infinite;
+}
+#la-campus-splash .la-campus-mark img {
+  position:relative; width:136px; height:136px; display:block; object-fit:contain;
+  filter:drop-shadow(0 8px 18px #0005); animation:la-emblem-reveal .7s cubic-bezier(.2,.75,.25,1) both;
+}
+#la-campus-splash .la-campus-name {
+  font-family:Georgia,"Times New Roman",serif; font-size:clamp(24px,5vw,32px);
+  font-weight:700; line-height:1.2; color:#f8f3e6; margin:0;
+}
+#la-campus-splash .la-campus-caption {
+  margin:10px 0 0; color:#d8be7d; font-size:12px; letter-spacing:.19em; text-transform:uppercase;
+}
+#la-campus-splash.la-campus-dismissing {
+  pointer-events:none; animation:la-campus-dismiss .26s ease forwards;
+}
+@keyframes la-emblem-reveal {
+  from{opacity:0;transform:scale(.82) rotate(-7deg)}
+  to{opacity:1;transform:scale(1) rotate(0)}
+}
+@keyframes la-emblem-glow {
+  0%,100%{filter:drop-shadow(0 0 0 #c7a24700)}
+  50%{filter:drop-shadow(0 0 11px #d9bd7870)}
+}
+@keyframes la-campus-halo {
+  0%{opacity:.2;transform:scale(.92)}
+  50%{opacity:.8;transform:scale(1.05)}
+  100%{opacity:.15;transform:scale(1.13)}
+}
+@keyframes la-campus-dismiss {
+  from{opacity:1;visibility:visible}
+  to{opacity:0;visibility:hidden;pointer-events:none}
+}
+@media(max-width:480px) {
+  #la-campus-splash .la-campus-mark { width:136px;height:136px; }
+  #la-campus-splash .la-campus-mark img { width:116px;height:116px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .la-ui-emblem,.lac-brand > img[src*="livingstone-monogram.png"],
+  #la-campus-splash .la-campus-mark img,#la-campus-splash .la-campus-mark::before { animation:none; }
+  #la-campus-splash { animation:la-campus-dismiss 0s linear 3.1s forwards; }
+  #la-campus-splash.la-campus-dismissing { animation:la-campus-dismiss 0s linear forwards; }
+}
+@media print {
+  #la-campus-splash{display:none!important}
+  .la-ui-emblem,.lac-brand > img[src*="livingstone-monogram.png"]{animation:none!important}
+}
