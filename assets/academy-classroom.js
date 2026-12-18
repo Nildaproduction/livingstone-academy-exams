@@ -51,7 +51,7 @@ class AcademyRoom{
   if(a==='close'){this.close();return}
   if(a==='join'||a==='join-quiet'){await this.join(a==='join');return}
   if(a==='leave'){await this.leave(false);return}
-  if(a==='end'){if(confirm('End this room for both participants? This does not mark attendance or confirm payment.'))await this.leave(true);return}
+  if(a==='end'){if(await LAConfirm('End this room for both participants?',{detail:'This does not mark attendance or confirm payment.'}))await this.leave(true);return}
   if(a==='reconnect'){await this.reconnect();return}
   if(a==='mic'){await this.toggle('audio');return}
   if(a==='camera'){await this.toggle('video');return}
@@ -61,7 +61,7 @@ class AcademyRoom{
   if(a==='fullscreen'){const el=this.d;if(document.fullscreenElement)await document.exitFullscreen();else if(el.requestFullscreen){try{await el.requestFullscreen()}catch{el.classList.toggle('lac-focus')}}else el.classList.toggle('lac-focus');return}
   if(a==='color'){this.color=b.dataset.color;this.d.querySelectorAll('.lac-swatch').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.color===this.color)));return}
   if(a==='expand-board'){this.d.classList.toggle('lac-board-expanded');return}
-  if(a==='clear-board'){if(this.joined&&this.teacher&&confirm('Clear the shared whiteboard for both participants?')){await this.rpc('clear_board');await this.poll()}return}
+  if(a==='clear-board'){if(this.joined&&this.teacher&&await LAConfirm('Clear the shared whiteboard for both participants?')){await this.rpc('clear_board');await this.poll()}return}
   if(a==='download-board'){this.$('board').toBlob(blob=>blob&&download(blob,'Livingstone_Academy_Whiteboard.png'),'image/png');return}
   if(a==='upload-file'){await this.upload();return}
   if(a==='download-file'){const f=this.files.find(f=>String(f.id)===b.dataset.id);if(!f)return;const {data,error}=await db.storage.from('la-classroom-files').download(f.object_path);if(error)throw error;download(data,f.filename);return}

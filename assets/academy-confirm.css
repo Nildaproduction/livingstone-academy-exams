@@ -1,0 +1,47 @@
+/* Livingstone Academy — branded confirmation dialog */
+.la-confirm-dialog {
+  box-sizing: border-box; position: fixed; inset: 0; margin: auto;
+  width: min(440px, calc(100% - 32px)); max-width: none; max-height: calc(100% - 32px);
+  height: fit-content; padding: 0; overflow: auto; color: #f8f3e6;
+  border: 1px solid #c7a247a6; border-radius: 22px;
+  background: linear-gradient(155deg,#233e54 0%,#112a43 52%,#0a1e35 100%);
+  box-shadow: 0 24px 80px #0009, inset 0 1px #ffffff12; text-align: center;
+  font: 15px system-ui, sans-serif; color-scheme: dark;
+}
+.la-confirm-dialog[open] { animation: la-confirm-enter .24s ease-out both; }
+.la-confirm-dialog::backdrop { background:#061221bb; backdrop-filter:blur(5px); }
+.la-confirm-dialog .la-confirm-card { padding: 29px 26px 25px; }
+.la-confirm-dialog .la-confirm-emblem {
+  position: relative; display: grid; place-items: center; width: 106px; height: 106px; margin: 0 auto 14px;
+}
+.la-confirm-dialog .la-confirm-emblem::before {
+  content: ''; position: absolute; inset: 4px; border: 1px solid #debf73a0; border-radius: 50%;
+  box-shadow: 0 0 23px #c7a24735; animation: la-confirm-halo 1.65s ease-out 2 both;
+}
+.la-confirm-dialog .la-confirm-emblem img {
+  display: block; position: relative; width: 90px; height: 90px; object-fit: contain;
+  filter: drop-shadow(0 5px 10px #0004); animation: la-confirm-emblem .65s cubic-bezier(.2,.7,.3,1) both;
+}
+.la-confirm-dialog .la-confirm-brand {
+  color: #d9bd78; font-family: Georgia, 'Times New Roman', serif;
+  font-size: 19px; font-weight: 700; margin-bottom: 18px;
+}
+.la-confirm-dialog h2 { margin: 0; font-size: 21px; line-height: 1.28; color: #f8f3e6; overflow-wrap: anywhere; }
+.la-confirm-dialog p { margin: 10px 0 0; font-size: 14px; line-height: 1.5; color: #bacbda; white-space: pre-wrap; overflow-wrap: anywhere; }
+.la-confirm-dialog p[hidden] { display:none !important; }
+.la-confirm-dialog .la-confirm-actions { display:flex; gap:12px; margin-top:25px; }
+.la-confirm-dialog .la-confirm-actions button {
+  box-sizing: border-box; flex:1; min-height:45px; padding:11px 16px; margin:0;
+  border:1px solid transparent; border-radius:10px; font:inherit; font-weight:700;
+  cursor:pointer; transition:background .15s, transform .15s;
+}
+.la-confirm-dialog .la-confirm-actions .la-confirm-no { color:#f5f5f5; background:#304a61; border-color:#6a819550; }
+.la-confirm-dialog .la-confirm-actions .la-confirm-yes { color:#10243a; background:linear-gradient(135deg,#e3c773,#c7a247); border-color:#e3c773; }
+.la-confirm-dialog .la-confirm-actions button:hover { filter:brightness(1.1); }
+.la-confirm-dialog .la-confirm-actions button:active { transform:scale(.98); }
+.la-confirm-dialog .la-confirm-actions button:focus-visible { outline:2px solid #f5d98e; outline-offset:4px; }
+@keyframes la-confirm-enter { from { opacity:0; transform:translateY(9px) scale(.97); } to { opacity:1; transform:none; } }
+@keyframes la-confirm-emblem { from { opacity:0; transform:scale(.78) rotate(-8deg); } to { opacity:1; transform:none; } }
+@keyframes la-confirm-halo { 0% { opacity:.25; transform:scale(.9); } 55% { opacity:.8; transform:scale(1.06); } 100% { opacity:.4; transform:scale(1); } }
+@media (max-width:480px) { .la-confirm-dialog .la-confirm-card { padding:24px 18px 22px; } .la-confirm-dialog h2 { font-size:19px; } }
+@media (prefers-reduced-motion:reduce) { .la-confirm-dialog[open], .la-confirm-dialog .la-confirm-emblem::before, .la-confirm-dialog .la-confirm-emblem img { animation:none; } .la-confirm-dialog .la-confirm-actions button { transition:none; } }
