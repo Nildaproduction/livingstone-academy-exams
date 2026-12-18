@@ -33,18 +33,19 @@ Deno.serve(async req=>{
   } catch {return respond(502,{error:'google_token_unavailable'});}
   const headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'};
   async function ensure(kind, expected, verify) {
+    const conflict=(record,stage)=>({error:kind+'_specimen_conflict',providerStatus:409,stage,idMatches:record?.id===expected.id,holderPolicy:kind==='genericClass'?(['ONE_USER_ALL_DEVICES','oneUserAllDevices','MULTIPLE_HOLDERS','multipleHolders','ONE_USER_ONE_DEVICE','oneUserOneDevice','STATUS_UNSPECIFIED'].includes(record?.multipleDevicesAndHoldersAllowedStatus)?record.multipleDevicesAndHoldersAllowedStatus:'missing_or_unknown'):undefined});
     const existing=await request(api+'/'+kind+'/'+encodeURIComponent(expected.id),{method:'GET',headers});
-    if(existing.ok) {if(!verify(await existing.json())) return {error:kind+'_specimen_conflict',providerStatus:409};return null;}
+    if(existing.ok) {const record=await existing.json();if(!verify(record)) return conflict(record,'existing');return null;}
     if(existing.status!==404) return {error:kind+'_lookup_failed',providerStatus:existing.status};
     const inserted=await request(api+'/'+kind,{method:'POST',headers,body:JSON.stringify(expected)});
     if(inserted.status===409) {const retry=await request(api+'/'+kind+'/'+encodeURIComponent(expected.id),{method:'GET',headers});return retry.ok&&verify(await retry.json())?null:{error:kind+'_specimen_conflict',providerStatus:409};}
     if(!inserted.ok) return {error:kind+'_create_failed',providerStatus:inserted.status};
-    if(!verify(await inserted.json())) return {error:kind+'_specimen_conflict',providerStatus:409};
+    const record=await inserted.json();if(!verify(record)) return conflict(record,'insert_response');
     return null;
   }
   try {
-    const classError=await ensure('genericClass',genericClass,c=>c.id===classId&&c.multipleDevicesAndHoldersAllowedStatus==='ONE_USER_ALL_DEVICES');if(classError) return respond(502,classError);
-    const objectError=await ensure('genericObject',genericObject,o=>o.id===objectId&&o.classId===classId&&o.state==='ACTIVE'&&o.header?.defaultValue?.value==='SPECIMEN · NOT VALID'&&o.barcode?.value===genericObject.barcode.value);if(objectError) return respond(502,objectError);
+    const classError=await ensure('genericClass',genericClass,c=>c.id===classId&&['ONE_USER_ALL_DEVICES','oneUserAllDevices'].includes(c.multipleDevicesAndHoldersAllowedStatus));if(classError) return respond(502,classError);
+    const objectError=await ensure('genericObject',genericObject,o=>o.id===objectId&&o.classId===classId&&['ACTIVE','active'].includes(o.state)&&o.header?.defaultValue?.value==='SPECIMEN · NOT VALID'&&o.barcode?.value===genericObject.barcode.value);if(objectError) return respond(502,objectError);
     const signed=await jwt(key,{iss:account,aud:'google',typ:'savetowallet',iat:Math.floor(Date.now()/1000),origins:[],payload:{genericObjects:[{id:objectId,classId}]}});
     return respond(200,{status:'specimen_created_or_verified',classId,objectId,saveUrl:'https://pay.google.com/gp/v/save/'+signed,notice:'Fictional specimen only; not an Academy identity. Demo access restrictions apply.'});
   } catch {return respond(502,{error:'wallet_provider_unavailable'});}
