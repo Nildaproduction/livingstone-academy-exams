@@ -83,8 +83,84 @@ const guides={
  code_error:['Investigate a reported code error','Reproduce in a test session, inspect the matching source file and line in GitHub, propose a minimal patch, test student and teacher flows, and submit a reviewable pull request.'],
  improvement_review:['Propose a system improvement','Write a precise change proposal, affected modules, risk, testing and rollback plan. Keep production unchanged until separately approved.']
 };
-async function requestRepair(finding,incident_id){const guide=guides[finding];if(!(await verifyChoice(guide[0]+'\n'+guide[1]+'\nAuthorization opens an investigation request only; no deployed code or financial data will change.')))return;const factors=await db.auth.mfa.listFactors();if(factors.error)throw factors.error;const factor=factors.data.totp.find(f=>f.status==='verified');if(!factor)throw Error('Enroll a verified authenticator in your account first. No static PIN or bypass is permitted.');const {d,body}=modal('Administrator authorization');const input=el('input');input.type='password';input.inputMode='numeric';input.maxLength=6;input.autocomplete='one-time-code';input.placeholder='6-digit authenticator code';body.append(el('p','Enter a fresh code from your authenticator app.'),input,button('Verify and request repair',async()=>{const code=input.value;input.value='';if(!/^\d{6}$/.test(code))throw Error('Enter six digits.');const r=await db.auth.mfa.challengeAndVerify({factorId:factor.id,code});if(r.error)throw r.error;const result=await rpc('repair_request',{finding,incident_id:incident_id??null});d.close();alertBox('Request #'+result.id+' approved for investigation. Production unchanged. Export the report to review with ChatGPT/GitHub.')}));}
-async function operations(){const {body}=modal('Academy Intelligence & Assurance Centre');const data=await rpc('operations'),a=data.audit,s=a.stats;body.append(el('p','Internal Auditor · Security Review · Incident Centre · Repair Academy','la-intel-kicker'));const grid=el('div',null,'la-intel-grid');grid.append(metric('Confirmed portal payments',euro(s.received_cents)),metric('Official receipts',euro(s.receipts_cents)),metric('Completed unpaid',euro(s.outstanding_cents)),metric('Paid without receipt',euro(a.unreceipted_cents)),metric('Past reserved',a.past_reserved),metric('Receipt mismatch',a.receipt_mismatch),metric('Duplicate time groups',a.duplicate_groups),metric('Private-table grant indicators',a.security_private_table_grants));body.append(grid,el('p',a.limitations,'la-intel-status'),el('h3','Recommendations & repair learning'));const findings=el('div',null,'la-intel-findings');for(const [key,g] of Object.entries(guides)){if(key==='code_error')continue;const x=el('article');x.append(el('h3',g[0]),el('p',g[1]),button('Request review / repair',()=>requestRepair(key),true));findings.append(x)}body.append(findings,el('h3','Incident Centre'));for(const i of data.incidents){const x=el('article',null,'la-intel-panel');x.append(el('h3',i.asset+' · '+i.category),el('p','Line '+i.line_no+' · '+i.occurrences+' occurrence(s) · '+fmt(i.last_seen)+' Paris · '+i.status),button('Repair request',()=>requestRepair('code_error',i.id)));body.append(x)}if(!data.incidents.length)body.append(el('p','No browser incidents recorded. This does not prove that all systems are healthy.'));body.append(el('h3','Authorized requests'));for(const q of data.requests)body.append(el('p','#'+q.id+' · '+q.finding+' · '+q.status+' · '+fmt(q.created_at)));body.append(el('p','Notifications: manual review only. Scheduled Replay refresh requires an enabled and tested job. Automatic code execution is disabled.','la-intel-status'),button('Download private audit and incident report',()=>download('Academy-Assurance-Report.json',JSON.stringify(data,null,2))),button('Draft alert email',()=>{if(typeof laOpenMail!=='function')throw Error('Communication Centre unavailable.');laOpenMail('general',{name:'Livingstone Academy',email:'hellolivingstoneacademy@gmail.com'});for(const [id,v] of Object.entries({'la-mail-subject':'Academy Assurance — incident review','la-mail-heading':'Internal operational review','la-mail-body':'Review required: '+data.incidents.length+' recorded incidents. Access the private Assurance Centre for details.'})){const f=document.getElementById(id);if(f){f.value=v;f.dispatchEvent(new Event('input'))}}},true));const link=el('a','Review source in GitHub');link.href='https://github.com/Nildaproduction/livingstone-academy-exams';link.target='_blank';link.rel='noopener';body.append(link)}
+async function totpFactors(){
+ const r=await db.auth.mfa.listFactors();if(r.error)throw r.error;return r.data;
+}
+function otpInput(){
+ const input=el('input');input.type='password';input.inputMode='numeric';input.maxLength=6;input.autocomplete='one-time-code';input.placeholder='6-digit authenticator code';input.setAttribute('aria-label','Six-digit authenticator code');return input;
+}
+function readOtp(input){const code=input.value.trim();input.value='';if(!/^\d{6}$/.test(code))throw Error('Enter exactly six digits.');return code}
+async function authenticatorSetup(){
+ if(!teacher)throw Error('Administrator access required.');
+ const {d,body}=modal('Administrator security / Sécurité');
+ const status=el('p','Checking authenticator status…','la-intel-status');status.setAttribute('role','status');body.append(status);
+ const factors=await totpFactors();if(!d.open)return;
+ if(factors.totp.some(f=>f.status==='verified')){
+  status.textContent='Your authenticator is already verified. Use its rotating six-digit code when authorizing a review.';
+  return;
+ }
+ const controls=el('div'),setup=el('div');body.append(controls,setup);
+ status.textContent='Set up two-step verification once using your own authenticator app. This does not authorize an investigation or change financial data.';
+ controls.append(el('p','Open an authenticator app on your phone. Scan the QR code, or enter the private setup key manually if you are using the same device.'));
+ const pending=(factors.all||[]).filter(f=>f.factor_type==='totp'&&f.status==='unverified');
+ if(pending.length){
+  controls.append(el('p','An unfinished setup exists. Restarting will remove only incomplete, unverified authenticator enrollments.'));
+  controls.append(button('Restart incomplete setup',async()=>{
+   const current=await totpFactors();if(!d.open)return;
+   if(current.totp.some(f=>f.status==='verified')){controls.replaceChildren();status.textContent='An authenticator is already verified. Close and reopen your review.';return}
+   for(const factor of (current.all||[]).filter(f=>f.factor_type==='totp'&&f.status==='unverified')){
+    const result=await db.auth.mfa.unenroll({factorId:factor.id});if(result.error)throw result.error;
+   }
+   if(d.open)await start();
+  }));
+ }else controls.append(button('Set up authenticator',start));
+ async function start(){
+  if(!d.open)return;
+  const r=await db.auth.mfa.enroll({factorType:'totp',issuer:'Livingstone Academy'});if(r.error)throw r.error;
+  if(!d.open)return;
+  const factorId=r.data.id,totp=r.data.totp;
+  controls.replaceChildren();status.textContent='Scan the QR code or enter the private setup key in your authenticator. Never share the QR code, setup key or verification codes.';
+  if(typeof totp.qr_code==='string'&&totp.qr_code.startsWith('data:image/svg+xml')){
+   const img=el('img');img.src=totp.qr_code;img.alt='Private authenticator setup QR code';img.style.cssText='display:block;width:min(220px,100%);height:auto;margin:16px auto;background:white;padding:10px;border-radius:12px;box-sizing:border-box';setup.append(img);
+  }
+  const details=el('details'),summary=el('summary','Enter a setup key manually (same phone)'),key=el('p',totp.secret,'la-intel-status');
+  key.style.cssText='user-select:all;font-family:monospace';details.append(summary,el('p','Account: Livingstone Academy. Choose time-based codes in your authenticator app.'),key);
+  const input=otpInput(),result=el('p');result.setAttribute('role','status');
+  const confirm=button('Verify and enable authenticator',async()=>{
+   const code=readOtp(input);cancel.disabled=true;result.textContent='';
+   try{
+    const verification=await db.auth.mfa.challengeAndVerify({factorId,code});if(verification.error)throw verification.error;
+    if(!d.open)return;
+    setup.replaceChildren();status.textContent='Authenticator enabled successfully. Close this screen, reopen your review and enter a fresh code to authorize it. No investigation has been authorized.';
+   }catch(e){if(d.open)result.textContent='Verification not completed. Check the current code and try again.';}
+   finally{cancel.disabled=false}
+  });
+  const cancel=button('Cancel this setup',async()=>{
+   confirm.disabled=true;try{
+    const current=await totpFactors();const pending=(current.all||[]).find(f=>f.id===factorId&&f.status==='unverified');
+    if(pending){const response=await db.auth.mfa.unenroll({factorId});if(response.error)throw response.error;}
+    if(d.open)d.close();
+   }finally{confirm.disabled=false}
+  },true);
+  setup.append(details,el('p','Enter the current six-digit code from your authenticator to enable it.'),input,confirm,cancel,result);
+  d.addEventListener('close',()=>{input.value='';setup.replaceChildren()},{once:true});
+ }
+}
+async function requestRepair(finding,incident_id){
+ const guide=guides[finding];if(!(await verifyChoice(guide[0]+'\n'+guide[1]+'\nAuthorization opens an investigation request only; no deployed code or financial data will change.')))return;
+ const factors=await totpFactors(),factor=factors.totp.find(f=>f.status==='verified');
+ if(!factor){await authenticatorSetup();return}
+ const {d,body}=modal('Administrator authorization'),input=otpInput(),status=el('p');status.setAttribute('role','status');
+ body.append(el('p','Enter a fresh code from your authenticator app.'),input,button('Verify and request repair',async()=>{
+  const code=readOtp(input);status.textContent='';
+  const r=await db.auth.mfa.challengeAndVerify({factorId:factor.id,code});
+  if(r.error){status.textContent='Verification not completed. Enter a fresh code and try again.';return}
+  if(!d.open)return;
+  const result=await rpc('repair_request',{finding,incident_id:incident_id??null});d.close();alertBox('Request #'+result.id+' approved for investigation. Production unchanged. Export the report to review with ChatGPT/GitHub.');
+ }),status);
+ d.addEventListener('close',()=>{input.value=''},{once:true});
+}
+async function operations(){const {body}=modal('Academy Intelligence & Assurance Centre');const data=await rpc('operations'),a=data.audit,s=a.stats;body.append(el('p','Internal Auditor · Security Review · Incident Centre · Repair Academy','la-intel-kicker'));body.append(button('Administrator authenticator setup',authenticatorSetup,true));const grid=el('div',null,'la-intel-grid');grid.append(metric('Confirmed portal payments',euro(s.received_cents)),metric('Official receipts',euro(s.receipts_cents)),metric('Completed unpaid',euro(s.outstanding_cents)),metric('Paid without receipt',euro(a.unreceipted_cents)),metric('Past reserved',a.past_reserved),metric('Receipt mismatch',a.receipt_mismatch),metric('Duplicate time groups',a.duplicate_groups),metric('Private-table grant indicators',a.security_private_table_grants));body.append(grid,el('p',a.limitations,'la-intel-status'),el('h3','Recommendations & repair learning'));const findings=el('div',null,'la-intel-findings');for(const [key,g] of Object.entries(guides)){if(key==='code_error')continue;const x=el('article');x.append(el('h3',g[0]),el('p',g[1]),button('Request review / repair',()=>requestRepair(key),true));findings.append(x)}body.append(findings,el('h3','Incident Centre'));for(const i of data.incidents){const x=el('article',null,'la-intel-panel');x.append(el('h3',i.asset+' · '+i.category),el('p','Line '+i.line_no+' · '+i.occurrences+' occurrence(s) · '+fmt(i.last_seen)+' Paris · '+i.status),button('Repair request',()=>requestRepair('code_error',i.id)));body.append(x)}if(!data.incidents.length)body.append(el('p','No browser incidents recorded. This does not prove that all systems are healthy.'));body.append(el('h3','Authorized requests'));for(const q of data.requests)body.append(el('p','#'+q.id+' · '+q.finding+' · '+q.status+' · '+fmt(q.created_at)));body.append(el('p','Notifications: manual review only. Scheduled Replay refresh requires an enabled and tested job. Automatic code execution is disabled.','la-intel-status'),button('Download private audit and incident report',()=>download('Academy-Assurance-Report.json',JSON.stringify(data,null,2))),button('Draft alert email',()=>{if(typeof laOpenMail!=='function')throw Error('Communication Centre unavailable.');laOpenMail('general',{name:'Livingstone Academy',email:'hellolivingstoneacademy@gmail.com'});for(const [id,v] of Object.entries({'la-mail-subject':'Academy Assurance — incident review','la-mail-heading':'Internal operational review','la-mail-body':'Review required: '+data.incidents.length+' recorded incidents. Access the private Assurance Centre for details.'})){const f=document.getElementById(id);if(f){f.value=v;f.dispatchEvent(new Event('input'))}}},true));const link=el('a','Review source in GitHub');link.href='https://github.com/Nildaproduction/livingstone-academy-exams';link.target='_blank';link.rel='noopener';body.append(link)}
 function panel(scope,subject,name){const id='la-intel-home';if(document.getElementById(id))return;const host=el('section',null,'la-intel-panel');host.id=id;if(teacher&&app.querySelector('section'))app.querySelector('section').after(host);else app.append(host);if(!teacher){studentPanel(host);return}host.append(el('div','LIVINGSTONE ACADEMY','la-intel-kicker'),el('h2',scope==='student'?'Student Academic Replay':'Academy Replay & Assurance'));if(scope==='student'){host.append(button('Generate / review Academic Replay',()=>teacherReplay('student',subject,name)));return}host.append(button('Student Replays',studentReplayPicker),button('Teacher Replay',()=>teacherReplay('teacher','','Teacher')),button('Academy Replay',()=>teacherReplay('academy','','Academy')),button('Intelligence & Assurance Centre',operations));}
 const oldStudent=studentHome,oldTeacher=teacherHome,oldRecord=studentRecord;
 studentHome=function(...args){const result=oldStudent.apply(this,args);panel('student');return result};
