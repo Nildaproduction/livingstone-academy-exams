@@ -29,19 +29,83 @@ function liveCards(s,scope='student'){
 
  return a;
 }
-function deck(rec,scope){
- const {d,body}=modal('Academy Replay 2026'),cards=[...(rec.cards||[]),...liveCards(rec.live_stats||rec.stats,scope)];let i=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,timer;
+const avatarAssets=window.LA_REPLAY_AVATARS||{};
+const avatarNames={crest:'Academy crest',a1:'Portrait 1',a2:'Portrait 2',a3:'Portrait 3',a4:'Portrait 4',a5:'Portrait 5',a6:'Portrait 6',community:'Academy community'};
+const safeAvatar=id=>Object.hasOwn(avatarNames,id)&&(id==='crest'||id==='community'||avatarAssets[id])?id:'crest';
+async function avatarRpc(action,scope,subject='',choice){
+ const r=await db.rpc('la_replay_avatar',{p_action:action,p_data:{scope,subject,...(choice===undefined?{}:{choice})}});
+ if(r.error)throw Error(r.error.message);return r.data;
+}
+function avatarPortrait(choice){
+ const id=safeAvatar(choice),wrap=el('div',null,'la-avatar-portrait');
+ if(id==='community'){wrap.className='la-avatar-community';for(const k of Object.keys(avatarAssets))wrap.append(avatarPortrait(k));return wrap}
+ const pic=el('img',null,'la-avatar-image');pic.src=id==='crest'?logo:avatarAssets[id].src;
+ pic.alt=id==='crest'?'Livingstone Academy crest':'Fictional Livingstone Academy uniform portrait';wrap.append(pic);
+ if(id==='crest'){wrap.classList.add('la-avatar-crest');return wrap}
+ const crest=el('img',null,'la-avatar-patch');crest.src=logo;crest.alt='Official Academy crest';
+ crest.style.left=avatarAssets[id].x+'%';crest.style.top=avatarAssets[id].y+'%';wrap.append(crest);return wrap;
+}
+async function avatarPoster(choice,share=false){
+ const id=safeAvatar(choice),canvas=el('canvas');canvas.width=1080;canvas.height=1920;const ctx=canvas.getContext('2d');
+ const g=ctx.createLinearGradient(0,0,1080,1920);g.addColorStop(0,'#0A2342');g.addColorStop(1,'#071424');
+ ctx.fillStyle=g;ctx.fillRect(0,0,1080,1920);ctx.strokeStyle='#C7A247';ctx.lineWidth=3;ctx.strokeRect(55,55,970,1810);
+ const load=async src=>{const img=new Image();img.src=src;await img.decode();return img};
+ const crest=await load(logo);
+ const write=(s,y,px,color)=>{ctx.textAlign='center';ctx.fillStyle=color;ctx.font='bold '+px+'px Georgia';ctx.fillText(s,540,y,920)};
+ ctx.drawImage(crest,455,115,170,170);write('LIVINGSTONE ACADEMY',360,43,'#F8F3E6');write('ACADEMY REPLAY 2026',420,30,'#C7A247');
+ async function draw(k,x,y,size){if(k==='crest'){ctx.drawImage(crest,x,y,size,size);return}const a=avatarAssets[k],pic=await load(a.src);ctx.drawImage(pic,x,y,size,size);const patch=size*.095;ctx.drawImage(crest,x+size*a.x/100-patch/2,y+size*a.y/100-patch/2,patch,patch)}
+ if(id==='community'){const keys=Object.keys(avatarAssets);for(let i=0;i<keys.length;i++)await draw(keys[i],100+(i%3)*296,610+Math.floor(i/3)*310,288)}
+ else {await draw(id,135,565,810);ctx.strokeStyle='#C7A247';ctx.strokeRect(135,565,810,810)}
+ write(id==='community'?'OUR ACADEMY COMMUNITY':'ACADEMY UNIFORM COLLECTION',1520,42,'#F8F3E6');
+ write('LEARN · GROW · ACHIEVE',1610,32,'#C7A247');
+ write('FICTIONAL AVATAR · DIGITAL CAMPUS',1760,24,'#C7A247');
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('Avatar export unavailable.');
+ const file=new File([blob],'Livingstone-Academy-Replay-Avatar.png',{type:'image/png'});
+ if(share&&navigator.canShare?.({files:[file]})&&navigator.share){try{await navigator.share({files:[file],title:'Livingstone Academy Replay 2026'});return}catch(e){if(e.name==='AbortError')return}}
+ const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+async function avatarPicker(scope,subject='',onChange=()=>{}){
+ const {d,body}=modal(teacher?'Academy uniform & avatars':'Mon avatar · Uniforme de l’Académie');
+ const status=el('p','Loading avatar preferences…','la-intel-status');status.setAttribute('role','status');body.append(status);
+ const data=await avatarRpc('get',scope,subject);if(!d.open)return;
+ let selected=teacher?data.academy_choice:(data.personal_choice||'default'),saved=selected;
+ const preview=el('div',null,'la-avatar-preview'),grid=el('div',null,'la-avatar-grid'),actions=el('div',null,'la-intel-tabs');
+ const available=['crest',...Object.keys(avatarAssets),...(scope==='academy'?['community']:[]),...(!teacher?['default']:[])];
+ const actual=()=>safeAvatar(selected==='default'?data.academy_choice:selected);
+ const choices=[];
+ status.textContent=teacher?(scope==='student'?'Choose the Academy’s default portrait. A student may personalize their own.':'Choose the appearance of this Replay edition.'):'Choisis un avatar fictif ou conserve celui de l’Académie. Aucun portrait réel n’est nécessaire.';
+ if(teacher&&scope==='student'&&data.personal_choice)body.append(el('p','The student has selected their own avatar; it takes priority over the Academy default.'));
+ if(!data.can_set)body.append(el('p','The Academy’s default is locked after the release date. Students may still customize their own appearance.'));
+ body.append(preview,grid,actions);
+ for(const id of available){
+  const tile=button('',()=>{selected=id;renderChoice()},true);tile.className='secondary la-avatar-tile';tile.setAttribute('aria-label',id==='default'?'Use Academy selection':avatarNames[id]);tile.disabled=!data.can_set;
+  const art=avatarPortrait(id==='default'?data.academy_choice:id);tile.append(art,el('span',id==='default'?(teacher?'Academy selection':'Choix de l’Académie'):avatarNames[id]));grid.append(tile);choices.push([id,tile])
+ }
+ const save=button(teacher?'Save avatar choice':'Enregistrer mon avatar',async()=>{
+  if(selected===saved)return;const result=await avatarRpc('set',scope,subject,selected);saved=selected;status.textContent=teacher?'Avatar preference saved.':'Avatar enregistré.';onChange(result.choice);renderChoice();
+ });
+ const download=button(teacher?'Download avatar':'Télécharger mon avatar',()=>avatarPoster(actual()),true);
+ const share=button(teacher?'Share avatar':'Partager mon avatar',()=>avatarPoster(actual(),true),true);
+ actions.append(save,download,share);
+ function renderChoice(){preview.replaceChildren(avatarPortrait(actual()));for(const [id,tile] of choices){tile.setAttribute('aria-pressed',String(id===selected));tile.classList.toggle('la-avatar-selected',id===selected);tile.disabled=!data.can_set}save.disabled=!data.can_set||selected===saved}
+ renderChoice();
+}
+
+async function deck(rec,scope,subject=''){
+ let currentAvatar='crest';try{currentAvatar=safeAvatar((await avatarRpc('get',scope,subject)).choice)}catch{}
+
+ const {d,body}=modal('Academy Replay 2026'),cards=[{avatar:true,eyebrow:'ACADEMY REPLAY 2026',heading:scope==='academy'?'Our Academy community':scope==='teacher'?'My Academy identity':'Mon avatar de l’Académie'},...(rec.cards||[]),...liveCards(rec.live_stats||rec.stats,scope)];let i=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,timer;
  const stage=el('div',null,'la-replay-stage'),bar=el('div',null,'la-replay-progress'),fill=el('i'),label=el('small'),controls=el('div',null,'la-intel-row');bar.append(fill);
  const play=button(playing?'Pause':'Play',()=>{playing=!playing;play.textContent=playing?'Pause':'Play';schedule()},true);
  const theme=el('select');['navy','warm','ice'].forEach(x=>{const o=el('option',x);o.value=x;theme.append(o)});theme.onchange=()=>stage.dataset.style=theme.value;theme.setAttribute('aria-label','Replay theme');
  const next=()=>{if(i<cards.length-1){i++;render()}else{playing=false;play.textContent='Play';schedule()}};
  function schedule(){clearTimeout(timer);if(playing)timer=setTimeout(next,6500)}
- function render(){const c=cards[i],p=el('div',null,'la-replay-content'),img=el('img',null,'la-replay-logo');img.src=logo;img.alt='Livingstone Academy';p.append(img,el('small',c.eyebrow),el('div',c.value,'la-replay-number'),el('h2',c.heading),el('p',c.detail));stage.replaceChildren(p);stage.dataset.scene=String(i%4);label.textContent=(i+1)+' / '+cards.length;fill.style.width=((i+1)/cards.length*100)+'%';schedule()}
- async function cardImage(publicOnly=false){const c=cards[i];if(publicOnly){alertBox('Private academic and financial records cannot be shared publicly.');return;}const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920;const ctx=canvas.getContext('2d'),g=ctx.createLinearGradient(0,0,1080,1920);g.addColorStop(0,theme.value==='warm'?'#5b4827':theme.value==='ice'?'#36556b':'#1e405a');g.addColorStop(1,'#071b2f');ctx.fillStyle=g;ctx.fillRect(0,0,1080,1920);ctx.strokeStyle='#cba45c';ctx.lineWidth=3;ctx.strokeRect(45,45,990,1830);ctx.textAlign='center';const text=(t,y,size,col,max=900)=>{ctx.font='bold '+size+'px Georgia';ctx.fillStyle=col;const words=String(t||'').split(/\s+/);let row='',lines=[];for(const w of words){if(ctx.measureText(row+' '+w).width>max&&row){lines.push(row);row=w}else row+=(row?' ':'')+w}lines.push(row);for(const [j,l] of lines.entries())ctx.fillText(l,540,y+j*size*1.3,max);return y+lines.length*size*1.3};const img=new Image();img.src=logo;await img.decode();ctx.drawImage(img,440,125,200,200);text('LIVINGSTONE ACADEMY',400,35,'#d4bc7d');text(c.eyebrow,520,31,'#d4bc7d');let y=text(c.value,730,c.value.length>12?70:124,'#f7e5ba');y=text(c.heading,y+95,60,'#fff4dc');text(c.detail,y+80,40,'#d4e3ee');text('ACADEMY REPLAY 2026 · PRIVATE',1750,29,'#d4bc7d');canvas.toBlob(blob=>{if(!blob)return;const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download='Academy-Replay-2026-'+(i+1)+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500)},'image/png')}
- controls.append(button('Previous',()=>{i=Math.max(0,i-1);render()},true),play,button('Next',next),theme,button('Download private card',()=>cardImage()),label);body.append(stage,bar,controls,el('p','Private review. No automatic public sharing of grades, earnings or identities.','la-intel-status'));d.addEventListener('close',()=>clearTimeout(timer));render();
+ function render(){const c=cards[i],p=el('div',null,'la-replay-content'),img=el('img',null,'la-replay-logo');img.src=logo;img.alt='Livingstone Academy';if(c.avatar){p.classList.add('la-replay-avatar-cover');p.append(el('small',c.eyebrow),avatarPortrait(currentAvatar),el('h2',c.heading));}else{p.append(img,el('small',c.eyebrow),el('div',c.value,'la-replay-number'),el('h2',c.heading),el('p',c.detail));}stage.replaceChildren(p);stage.dataset.scene=String(i%4);label.textContent=(i+1)+' / '+cards.length;fill.style.width=((i+1)/cards.length*100)+'%';schedule()}
+ async function cardImage(publicOnly=false){const c=cards[i];if(c.avatar){await avatarPoster(currentAvatar);return;}if(publicOnly){alertBox('Private academic and financial records cannot be shared publicly.');return;}const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920;const ctx=canvas.getContext('2d'),g=ctx.createLinearGradient(0,0,1080,1920);g.addColorStop(0,theme.value==='warm'?'#5b4827':theme.value==='ice'?'#36556b':'#1e405a');g.addColorStop(1,'#071b2f');ctx.fillStyle=g;ctx.fillRect(0,0,1080,1920);ctx.strokeStyle='#cba45c';ctx.lineWidth=3;ctx.strokeRect(45,45,990,1830);ctx.textAlign='center';const text=(t,y,size,col,max=900)=>{ctx.font='bold '+size+'px Georgia';ctx.fillStyle=col;const words=String(t||'').split(/\s+/);let row='',lines=[];for(const w of words){if(ctx.measureText(row+' '+w).width>max&&row){lines.push(row);row=w}else row+=(row?' ':'')+w}lines.push(row);for(const [j,l] of lines.entries())ctx.fillText(l,540,y+j*size*1.3,max);return y+lines.length*size*1.3};const img=new Image();img.src=logo;await img.decode();ctx.drawImage(img,440,125,200,200);text('LIVINGSTONE ACADEMY',400,35,'#d4bc7d');text(c.eyebrow,520,31,'#d4bc7d');let y=text(c.value,730,c.value.length>12?70:124,'#f7e5ba');y=text(c.heading,y+95,60,'#fff4dc');text(c.detail,y+80,40,'#d4e3ee');text('ACADEMY REPLAY 2026 · PRIVATE',1750,29,'#d4bc7d');canvas.toBlob(blob=>{if(!blob)return;const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download='Academy-Replay-2026-'+(i+1)+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500)},'image/png')}
+ controls.append(button('Previous',()=>{i=Math.max(0,i-1);render()},true),play,button('Next',next),theme,button('Download private card',()=>cardImage()),button(teacher?'Choose avatar':'Personnaliser mon avatar',()=>{playing=false;play.textContent='Play';schedule();return avatarPicker(scope,subject,id=>{currentAvatar=safeAvatar(id);render()})},true),label);body.append(stage,bar,controls,el('p','Private review. No automatic public sharing of grades, earnings or identities.','la-intel-status'));d.addEventListener('close',()=>clearTimeout(timer));render();
 }
 function countdown(host,status,onRelease){const row=el('div',null,'la-intel-countdown'),target=Date.parse(status.release_at),skew=Date.parse(status.server_time)-Date.now();const cells=['JOURS','HEURES','MINUTES','SECONDES'].map(s=>{const x=el('div'),v=el('strong','00');x.append(v,el('small',s));row.append(x);return v});host.append(row);let interval;const tick=()=>{if(!host.isConnected){clearInterval(interval);return}const seconds=Math.max(0,Math.ceil((target-Date.now()-skew)/1000));[Math.floor(seconds/86400),Math.floor(seconds/3600)%24,Math.floor(seconds/60)%60,seconds%60].forEach((n,j)=>cells[j].textContent=String(n).padStart(2,'0'));if(!seconds){clearInterval(interval);onRelease()}};interval=setInterval(tick,1000);tick()}
-async function studentPanel(host){let status;try{status=await rpc('student_status')}catch(e){host.append(el('p','Replay indisponible pour le moment.'));return}if(!host.isConnected)return;host.replaceChildren(el('div','ACADEMY REPLAY 2026','la-intel-kicker'),el('h2',status.generated?(status.released?'Ton année est prête !':'Disponible bientôt'):'Disponible bientôt'));if(!status.generated){host.append(el('p','Ton bilan est en préparation par le professeur.'));return}if(status.released){host.append(button('Découvrir mon Replay',()=>deck(status,'student')));return}host.append(el('p','Ouverture le 25 décembre à minuit, heure de Paris.'));countdown(host,status,()=>studentPanel(host))}
+async function studentPanel(host){let status;try{status=await rpc('student_status')}catch(e){host.append(el('p','Replay indisponible pour le moment.'));return}if(!host.isConnected)return;host.replaceChildren(el('div','ACADEMY REPLAY 2026','la-intel-kicker'),el('h2',status.generated?(status.released?'Ton année est prête !':'Disponible bientôt'):'Disponible bientôt'));host.append(button('Créer / choisir mon avatar',()=>avatarPicker('student'),true));if(!status.generated){host.append(el('p','Ton bilan est en préparation par le professeur.'));return}if(status.released){host.append(button('Découvrir mon Replay',()=>deck(status,'student')));return}host.append(el('p','Ouverture le 25 décembre à minuit, heure de Paris.'));countdown(host,status,()=>studentPanel(host))}
 async function replayAuto(action,params){const r=await db.rpc('la_replay_auto',{p_action:action,p_data:params});if(r.error)throw Error(r.error.message);return r.data}
 async function teacherReplay(scope,subject='',name=''){
  const {body}=modal((name||scope)+' · Academy Replay');
@@ -49,11 +113,11 @@ async function teacherReplay(scope,subject='',name=''){
  body.append(status,summary,actions);
  const update=async()=>{
   const data=await replayAuto('preview',params),record=data.record;
-  actions.replaceChildren();
+  actions.replaceChildren(button('Academy uniform & avatars',()=>avatarPicker(scope,subject),true));
   if(record?.generated){
    status.textContent=record.frozen?'Replay frozen · 25 December 2026':'Replay generated · Ready for Christmas release';
    summary.textContent='Last snapshot: '+fmt(record.snapshot_at)+' (Paris). '+(record.frozen?'Annual edition is final.':'Portal metrics refresh every minute until 25 December, 00:00 Paris.');
-   actions.append(button('View animated Replay',()=>deck(record,scope)));
+   actions.append(button('View animated Replay',()=>deck(record,scope,subject)));
    if(!record.frozen)actions.append(button('Refresh portal metrics',async()=>{await rpc('refresh_replay',params);await update()},true));
    return;
   }
@@ -61,7 +125,7 @@ async function teacherReplay(scope,subject='',name=''){
   const cards=data.cards||[];
   status.textContent=data.has_archive?'Ready to generate · Reviewed academic archive loaded':'Ready to generate · Portal records';
   summary.textContent=cards.length+' prepared story cards plus current portal statistics. '+(data.has_archive?'No file upload is needed. Academic portal records refresh automatically every minute until release. ':'No reviewed historical archive is available; this edition uses recorded portal activity. ')+'Release: 25 December 2026, 00:00 Paris.';
-  actions.append(button('Preview animated Replay',()=>deck({cards,live_stats:data.live_stats},scope),true),button('Generate Academic Replay',async()=>{
+  actions.append(button('Preview animated Replay',()=>deck({cards,live_stats:data.live_stats},scope,subject),true),button('Generate Academic Replay',async()=>{
    if(!(await verifyChoice('Generate '+(name||scope)+' Replay? '+(scope==='student'?'The student countdown will begin now. ':'')+'The edition is locked at midnight Paris on 25 December.')))return;
    await replayAuto('generate',params);await update()
   }));
@@ -166,7 +230,7 @@ const oldStudent=studentHome,oldTeacher=teacherHome,oldRecord=studentRecord;
 studentHome=function(...args){const result=oldStudent.apply(this,args);panel('student');return result};
 teacherHome=function(...args){const result=oldTeacher.apply(this,args);panel('academy');return result};
 studentRecord=function(i,...args){const result=oldRecord.call(this,i,...args),s=selectedStudent?.[i];if(s?.email)panel('student',s.email,s.name);return result};
-const seen=new Map(),allowed=new Set(['portal-v4.js','ams.js','academy-classroom.js','communication-centre.js','academy-emblem.js','academy-confirm.js','academy-assurance.js','academy-replay.js']);
+const seen=new Map(),allowed=new Set(['portal-v4.js','ams.js','academy-classroom.js','communication-centre.js','academy-emblem.js','academy-confirm.js','academy-assurance.js','academy-avatar-assets.js','academy-replay.js']);
 function report(category,asset,line){const key=category+asset+line;if(Date.now()-(seen.get(key)||0)<60000||seen.size>=20&&!seen.has(key))return;seen.set(key,Date.now());db.auth.getSession().then(({data})=>{if(data.session)return rpc('report_incident',{asset,category,line})}).catch(()=>{})}
 window.addEventListener('error',e=>{let asset='unknown';try{const u=new URL(e.filename,location.href),file=u.pathname.split('/').pop();if(u.origin===location.origin&&allowed.has(file))asset=file}catch{}report('script_error',asset,Number.isInteger(e.lineno)?Math.min(100000,Math.max(0,e.lineno)):0)});
 window.addEventListener('unhandledrejection',()=>report('unhandled_rejection','unknown',0));
