@@ -19,8 +19,14 @@ function liveCards(s,scope='student'){
  c('LEARNING TIME',((s.minutes??0)/60).toLocaleString('fr-FR')+' h',f?'Temps enregistré':'Recorded teaching time','Completed portal classes; may overlap the reviewed archive.');
  c('CLASS RECORDS',s.recorded_lessons??0,f?'Cours enregistrés':'Reservations recorded','Completed: '+(s.completed??0)+' · Reserved: '+(s.reserved??0)+' · Absent: '+(s.absent??0)+' · Cancelled: '+(s.cancelled??0));
  c('HOMEWORK',s.homework??0,f?'Devoirs du portail':'Assignments recorded','Submissions: '+(s.submissions??0)+'. No imported off-platform homework is counted here.');
+ if(s.attendance_percent!=null)c('ATTENDANCE',s.attendance_percent+'%',f?'Assiduité':'Attendance',''+(s.completed??0)+(f?' cours suivis · ':' completed · ')+(s.absent??0)+(f?' absences':' absences'));
+ if(s.released_homework!=null)c('ACADEMIC ACTIVITY',s.released_homework,f?'Devoirs corrigés et publiés':'Homework results released',f?'Résultats validés par le professeur.':'Teacher-released results only.');
+ if(s.released_exam_records!=null)c('ASSESSMENTS',s.released_exam_records,f?'Résultats d’évaluation publiés':'Released assessment records',f?'Les évaluations officielles du portail, hors entraînement.':'Official portal result records, excluding practice attempts.');
+ if(f&&s.latest_exam_percent!=null)c('ACADEMIC PROGRESS',s.latest_exam_percent+'%', 'Dernière évaluation publiée','Résultat enregistré dans le portail. Les archives historiques restent distinctes.');
+ if(s.released_term_results!=null)c('TERM RESULTS',s.released_term_results,f?'Bilans de période publiés':'Released term results',f?'Bilans validés par le professeur.':'Approved combined term result records.');
+ if(f&&s.latest_term_percent!=null)c('TERM RESULTS',s.latest_term_percent+'%','Dernier bilan de période','Résultat combiné publié dans le portail.');
  if(!f){c('ACADEMY FINANCE',euro(s.received_cents),'Payments recorded','Confirmed portal payments: '+(s.recorded_payments??0)+'. Not bank-reconciled or total annual revenue.');c('FINANCE · RECEIPTS',euro(s.receipts_cents),'Official receipts issued',(s.receipts_count??0)+' receipt(s). Receipt amount is not additional revenue.');c('FINANCE · BALANCES',euro(s.outstanding_cents),'Completed classes unpaid','Recorded completed classes only. Expenses and profit are not available in this ledger.');c('CAMPUS COMMUNITY',s.roster_count??'—','Roster records','Portal profiles: '+(s.portal_profiles??'—')+'. Not a verified count of unique paying students.')}
- else {c('MON COMPTE',euro(s.received_cents),'Paiements enregistrés','Reçus : '+euro(s.receipts_cents)+' · Solde des cours terminés : '+euro(s.outstanding_cents)+'. Données privées du portail.')}
+
  return a;
 }
 function deck(rec,scope){
@@ -54,7 +60,7 @@ async function teacherReplay(scope,subject='',name=''){
   if(data.closed){status.textContent='Replay generation closed';summary.textContent='The 2026 release deadline has passed.';return}
   const cards=data.cards||[];
   status.textContent=data.has_archive?'Ready to generate · Reviewed academic archive loaded':'Ready to generate · Portal records';
-  summary.textContent=cards.length+' prepared story cards plus current portal statistics. '+(data.has_archive?'No file upload is needed. ':'No reviewed historical archive is available; this edition uses recorded portal activity. ')+'Release: 25 December 2026, 00:00 Paris.';
+  summary.textContent=cards.length+' prepared story cards plus current portal statistics. '+(data.has_archive?'No file upload is needed. Academic portal records refresh automatically every minute until release. ':'No reviewed historical archive is available; this edition uses recorded portal activity. ')+'Release: 25 December 2026, 00:00 Paris.';
   actions.append(button('Preview animated Replay',()=>deck({cards,live_stats:data.live_stats},scope),true),button('Generate Academic Replay',async()=>{
    if(!(await verifyChoice('Generate '+(name||scope)+' Replay? '+(scope==='student'?'The student countdown will begin now. ':'')+'The edition is locked at midnight Paris on 25 December.')))return;
    await replayAuto('generate',params);await update()
