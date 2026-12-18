@@ -39,3 +39,21 @@
 .la-replay-stage[data-scene="1"] .la-replay-number{animation:la-replay-sweep .85s both}.la-replay-stage[data-scene="2"] .la-replay-number{animation:la-replay-pop .75s both}.la-replay-stage[data-scene="3"] .la-replay-content{animation:la-replay-pan .85s both}
 @keyframes la-replay-sweep{from{opacity:0;transform:translateX(-32px) skewX(-8deg)}to{opacity:1;transform:none}}@keyframes la-replay-pop{from{opacity:0;transform:scale(.7)}70%{transform:scale(1.04)}to{opacity:1;transform:none}}@keyframes la-replay-pan{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.la-replay-stage[data-scene] .la-replay-content,.la-replay-stage[data-scene] .la-replay-number{animation:none}}
+
+/* Branded uniform wardrobe — fictional portraits, original crest overlays */
+.la-avatar-preview{display:grid;place-items:center;margin:18px auto 22px;max-width:330px}
+.la-avatar-portrait{position:relative;aspect-ratio:1;width:100%;overflow:hidden;border-radius:15px;background:#0A2342;border:1px solid #C7A247;box-sizing:border-box}
+.la-avatar-image{width:100%;height:100%;display:block;object-fit:cover}
+.la-avatar-crest .la-avatar-image{object-fit:contain;padding:15%;box-sizing:border-box}
+.la-avatar-patch{position:absolute;width:9.5%;height:auto;transform:translate(-50%,-50%);pointer-events:none}
+.la-avatar-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
+.la-avatar-grid .la-avatar-tile{display:flex;flex-direction:column;gap:7px;align-items:center;justify-content:center;margin:0;padding:8px;min-width:0;border:2px solid #536e83;border-radius:12px;background:#10283f;color:#F8F3E6}
+.la-avatar-grid .la-avatar-tile span{font-size:12px}
+.la-avatar-grid .la-avatar-tile.la-avatar-selected{border-color:#E4C674;background:#314451;box-shadow:0 0 0 2px #c7a24733}
+.la-avatar-community{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;width:100%;max-width:420px}
+.la-replay-avatar-cover{display:flex;flex-direction:column;align-items:center;gap:10px}
+.la-replay-avatar-cover>.la-avatar-portrait{width:min(100%,30dvh,280px);animation:la-replay-in .9s both}
+.la-replay-avatar-cover>.la-avatar-community{width:min(100%,52dvh,420px);animation:la-replay-in .9s both}
+.la-replay-avatar-cover h2{margin:2px 0}
+@media(max-width:600px){.la-avatar-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.la-avatar-grid .la-avatar-tile{padding:5px}.la-avatar-preview{max-width:230px}.la-replay-avatar-cover>.la-avatar-portrait{width:min(100%,240px)}}
+@media(prefers-reduced-motion:reduce){.la-replay-avatar-cover>.la-avatar-portrait,.la-replay-avatar-cover>.la-avatar-community{animation:none}}
