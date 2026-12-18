@@ -105,7 +105,7 @@ async function deck(rec,scope,subject=''){
  controls.append(button('Previous',()=>{i=Math.max(0,i-1);render()},true),play,button('Next',next),theme,button('Download private card',()=>cardImage()),button(teacher?'Choose avatar':'Personnaliser mon avatar',()=>{playing=false;play.textContent='Play';schedule();return avatarPicker(scope,subject,id=>{currentAvatar=safeAvatar(id);render()})},true),label);body.append(stage,bar,controls,el('p','Private review. No automatic public sharing of grades, earnings or identities.','la-intel-status'));d.addEventListener('close',()=>clearTimeout(timer));render();
 }
 function countdown(host,status,onRelease){const row=el('div',null,'la-intel-countdown'),target=Date.parse(status.release_at),skew=Date.parse(status.server_time)-Date.now();const cells=['JOURS','HEURES','MINUTES','SECONDES'].map(s=>{const x=el('div'),v=el('strong','00');x.append(v,el('small',s));row.append(x);return v});host.append(row);let interval;const tick=()=>{if(!host.isConnected){clearInterval(interval);return}const seconds=Math.max(0,Math.ceil((target-Date.now()-skew)/1000));[Math.floor(seconds/86400),Math.floor(seconds/3600)%24,Math.floor(seconds/60)%60,seconds%60].forEach((n,j)=>cells[j].textContent=String(n).padStart(2,'0'));if(!seconds){clearInterval(interval);onRelease()}};interval=setInterval(tick,1000);tick()}
-async function studentPanel(host){let status;try{status=await rpc('student_status')}catch(e){host.append(el('p','Replay indisponible pour le moment.'));return}if(!host.isConnected)return;host.replaceChildren(el('div','ACADEMY REPLAY 2026','la-intel-kicker'),el('h2',status.generated?(status.released?'Ton année est prête !':'Disponible bientôt'):'Disponible bientôt'));host.append(button('Créer / choisir mon avatar',()=>avatarPicker('student'),true));if(!status.generated){host.append(el('p','Ton bilan est en préparation par le professeur.'));return}if(status.released){host.append(button('Découvrir mon Replay',()=>deck(status,'student')));return}host.append(el('p','Ouverture le 25 décembre à minuit, heure de Paris.'));countdown(host,status,()=>studentPanel(host))}
+async function studentPanel(host){let status;try{status=await rpc('student_status')}catch(e){host.append(el('p','Replay indisponible pour le moment.'));seasonalInboxButton(host);return}if(!host.isConnected)return;host.replaceChildren(el('div','ACADEMY REPLAY 2026','la-intel-kicker'),el('h2',status.generated?(status.released?'Ton année est prête !':'Disponible bientôt'):'Disponible bientôt'));seasonalInboxButton(host);host.append(button('Créer / choisir mon avatar',()=>avatarPicker('student'),true));if(!status.generated){host.append(el('p','Ton bilan est en préparation par le professeur.'));return}if(status.released){host.append(button('Découvrir mon Replay',()=>deck(status,'student')));return}host.append(el('p','Ouverture le 25 décembre à minuit, heure de Paris.'));countdown(host,status,()=>studentPanel(host))}
 async function replayAuto(action,params){const r=await db.rpc('la_replay_auto',{p_action:action,p_data:params});if(r.error)throw Error(r.error.message);return r.data}
 async function teacherReplay(scope,subject='',name=''){
  const {body}=modal((name||scope)+' · Academy Replay');
@@ -225,7 +225,85 @@ async function requestRepair(finding,incident_id){
  d.addEventListener('close',()=>{input.value=''},{once:true});
 }
 async function operations(){const {body}=modal('Academy Intelligence & Assurance Centre');const data=await rpc('operations'),a=data.audit,s=a.stats;body.append(el('p','Internal Auditor · Security Review · Incident Centre · Repair Academy','la-intel-kicker'));body.append(button('Administrator authenticator setup',authenticatorSetup,true));const grid=el('div',null,'la-intel-grid');grid.append(metric('Confirmed portal payments',euro(s.received_cents)),metric('Official receipts',euro(s.receipts_cents)),metric('Completed unpaid',euro(s.outstanding_cents)),metric('Paid without receipt',euro(a.unreceipted_cents)),metric('Past reserved',a.past_reserved),metric('Receipt mismatch',a.receipt_mismatch),metric('Duplicate time groups',a.duplicate_groups),metric('Private-table grant indicators',a.security_private_table_grants));body.append(grid,el('p',a.limitations,'la-intel-status'),el('h3','Recommendations & repair learning'));const findings=el('div',null,'la-intel-findings');for(const [key,g] of Object.entries(guides)){if(key==='code_error')continue;const x=el('article');x.append(el('h3',g[0]),el('p',g[1]),button('Request review / repair',()=>requestRepair(key),true));findings.append(x)}body.append(findings,el('h3','Incident Centre'));for(const i of data.incidents){const x=el('article',null,'la-intel-panel');x.append(el('h3',i.asset+' · '+i.category),el('p','Line '+i.line_no+' · '+i.occurrences+' occurrence(s) · '+fmt(i.last_seen)+' Paris · '+i.status),button('Repair request',()=>requestRepair('code_error',i.id)));body.append(x)}if(!data.incidents.length)body.append(el('p','No browser incidents recorded. This does not prove that all systems are healthy.'));body.append(el('h3','Authorized requests'));for(const q of data.requests)body.append(el('p','#'+q.id+' · '+q.finding+' · '+q.status+' · '+fmt(q.created_at)));body.append(el('p','Notifications: manual review only. Scheduled Replay refresh requires an enabled and tested job. Automatic code execution is disabled.','la-intel-status'),button('Download private audit and incident report',()=>download('Academy-Assurance-Report.json',JSON.stringify(data,null,2))),button('Draft alert email',()=>{if(typeof laOpenMail!=='function')throw Error('Communication Centre unavailable.');laOpenMail('general',{name:'Livingstone Academy',email:'hellolivingstoneacademy@gmail.com'});for(const [id,v] of Object.entries({'la-mail-subject':'Academy Assurance — incident review','la-mail-heading':'Internal operational review','la-mail-body':'Review required: '+data.incidents.length+' recorded incidents. Access the private Assurance Centre for details.'})){const f=document.getElementById(id);if(f){f.value=v;f.dispatchEvent(new Event('input'))}}},true));const link=el('a','Review source in GitHub');link.href='https://github.com/Nildaproduction/livingstone-academy-exams';link.target='_blank';link.rel='noopener';body.append(link)}
-function panel(scope,subject,name){const id='la-intel-home';if(document.getElementById(id))return;const host=el('section',null,'la-intel-panel');host.id=id;if(teacher&&app.querySelector('section'))app.querySelector('section').after(host);else app.append(host);if(!teacher){studentPanel(host);return}host.append(el('div','LIVINGSTONE ACADEMY','la-intel-kicker'),el('h2',scope==='student'?'Student Academic Replay':'Academy Replay & Assurance'));if(scope==='student'){host.append(button('Generate / review Academic Replay',()=>teacherReplay('student',subject,name)));return}host.append(button('Student Replays',studentReplayPicker),button('Teacher Replay',()=>teacherReplay('teacher','','Teacher')),button('Academy Replay',()=>teacherReplay('academy','','Academy')),button('Intelligence & Assurance Centre',operations));}
+async function seasonalRpc(action,data={}){
+ const r=await db.rpc('la_seasonal_messages',{p_action:action,p_data:data});
+ if(r.error)throw Error(r.error.message);return r.data;
+}
+function seasonalInboxButton(host){
+ const label=teacher?'Academy messages':'Messages de l’Académie';
+ const b=button(label,()=>seasonalInbox(refresh),true);host.append(b);
+ let tick;async function refresh(){if(!b.isConnected){clearInterval(tick);return}try{const rows=await seasonalRpc('inbox');const unread=rows.filter(x=>!x.opened).length;b.textContent=label+(unread?' ('+unread+')':'')}catch{}}
+ tick=setInterval(refresh,60000);refresh();
+}
+async function seasonalInbox(refresh=()=>{}){
+ const {d,body}=modal(teacher?'Academy messages':'Messages de l’Académie');
+ const rows=await seasonalRpc('inbox');if(!d.open)return;
+ if(!rows.length){body.append(el('p',teacher?'No published messages yet.':'Aucun message publié pour le moment.'));return}
+ for(const m of rows){
+  const card=el('article',null,'la-intel-panel');card.append(el('h3',m.heading),el('p',m.subject),el('small',fmt(m.send_at)+' · Paris'),button(m.opened?(teacher?'Read again':'Relire'):(teacher?'Read message':'Lire le message'),async()=>{
+   const full=await seasonalRpc('open',{key:m.key});if(!d.open)return;d.close();await refresh();seasonalMessage(full);
+  }));body.append(card)
+ }
+}
+function seasonalMessage(m){
+ const {body}=modal(m.heading);const letter=el('div',null,'la-seasonal-letter'),masthead=el('div',null,'la-seasonal-masthead'),mark=el('img');mark.src=logo;mark.alt='Livingstone Academy';
+ masthead.append(mark,el('strong','LIVINGSTONE ACADEMY'),el('small','Learn · Grow · Achieve'));
+ letter.append(masthead,el('h2',m.heading),el('p',m.body,'la-seasonal-body'));
+ if(m.includes_replay){
+  if(m.replay_ready)letter.append(button(teacher?'Open my Academy Replay':'Découvrir mon Academy Replay',async()=>{if(teacher){await teacherReplay('teacher','','Teacher');return}const status=await rpc('student_status');if(status.generated&&status.released)await deck(status,'student');else alertBox('Votre Replay n’est pas encore disponible.');}));
+  else letter.append(el('p',teacher?'Your Replay is not available yet.':'Votre Replay n’est pas encore disponible.'));
+ }
+ letter.append(el('p',fmt(m.send_at)+' · Paris','la-intel-kicker'));body.append(letter)
+}
+async function seasonalManager(){
+ if(!teacher)throw Error('Teacher access required.');
+ const {d,body}=modal('Scheduled Academy messages');
+ const heading=el('p','Portal messages appear automatically at their scheduled Paris time, even when this browser is closed. Email drafts are separate; schedule them in Gmail.');
+ body.append(heading);const list=el('div');body.append(list);
+ async function refresh(){
+  const rows=await seasonalRpc('manage');if(!d.open)return;list.replaceChildren();
+  for(const item of rows){const card=el('article',null,'la-intel-panel');
+   const status=item.published?'Published':item.state==='scheduled'?'Scheduled':item.state==='cancelled'?'Cancelled':'Draft';
+   card.append(el('h3',item.heading),el('p',status+' · '+fmt(item.send_at)+' Paris'),el('p',item.audience==='both'?'Students and teachers':item.audience==='students'?'Students':'Teachers'),el('small',item.published?item.opened_count+' opened':'Not published yet'),button(item.published?'View message / prepare email':'Edit / schedule',()=>seasonalEditor(item,refresh)));list.append(card)
+  }
+ }
+ await refresh();
+}
+function seasonalEditor(item,refresh){
+ const {d,body}=modal(item.key==='christmas-2026'?'Christmas 2026':'New Year 2027');
+ const form=el('div',null,'la-seasonal-editor');
+ const field=(title,tag,val,type,max)=>{const l=el('label',title),f=el(tag);if(type)f.type=type;if(max)f.maxLength=max;f.value=val;l.append(f);form.append(l);return f};
+ const subj=field('Email subject / message title','input',item.subject,'text',180);
+ const title=field('Heading','input',item.heading,'text',160);
+ const content=field('Message','textarea',item.body,null,6000);content.rows=9;
+ const when=field('Publication date and time · Europe/Paris','input',item.local_time,'datetime-local');
+ const label=el('label','Recipients'),audience=el('select');for(const [id,caption] of [['both','Students and teachers'],['students','Students'],['teachers','Teachers']]){const o=el('option',caption);o.value=id;audience.append(o)}audience.value=item.audience;label.append(audience);form.append(label);
+ const replay=el('input');replay.type='checkbox';replay.checked=item.includes_replay;
+ if(item.key==='christmas-2026'){const l=el('label',null,'la-seasonal-check');l.append(replay,el('span','Include the authenticated Replay button'));form.append(l)}
+ const controls=el('div',null,'la-intel-tabs'),status=el('p',item.published?'This published message is locked.':'Draft until you explicitly schedule publication.','la-intel-status');
+ status.setAttribute('role','status');body.append(form,status,controls);
+ const values=()=>({key:item.key,subject:subj.value,heading:title.value,body:content.value,local_time:when.value,audience:audience.value,includes_replay:item.key==='christmas-2026'&&replay.checked});
+ const preview=button('Preview branded message',()=>{const v=values(),{body:p}=modal(v.heading||'Academy message'),letter=el('div',null,'la-seasonal-letter'),head=el('div',null,'la-seasonal-masthead'),mark=el('img');mark.src=logo;mark.alt='Livingstone Academy';head.append(mark,el('strong','LIVINGSTONE ACADEMY'),el('small','Learn · Grow · Achieve'));letter.append(head,el('h2',v.heading),el('p',v.body,'la-seasonal-body'));if(v.includes_replay)letter.append(el('p','Academy Replay button — visible when released.'));p.append(letter)},true);
+ controls.append(preview);
+ if(!item.published){
+  controls.append(button('Save as draft',async()=>{if(item.state==='scheduled'&&!(await verifyChoice('Saving as draft stops the scheduled publication. Continue?')))return;await seasonalRpc('save',values());d.close();await refresh()},true),
+  button('Schedule portal message',async()=>{const v=values();if(!(await verifyChoice('Schedule '+v.heading+' for '+v.local_time.replace('T',' ')+' (Paris time) to '+(v.audience==='both'?'students and teachers':v.audience)+'? This publishes the message in their Academy inbox; no email is sent automatically.')))return;await seasonalRpc('schedule',v);d.close();await refresh()}));
+  if(item.state==='scheduled')controls.append(button('Cancel scheduled publication',async()=>{if(!(await verifyChoice('Cancel publication of this portal message?')))return;await seasonalRpc('cancel',{key:item.key});d.close();await refresh()},true))
+ }else for(const f of [subj,title,content,when,audience,replay])f.disabled=true;
+ function emailDraft(recipientRole){
+  if(typeof laOpenMail!=='function')throw Error('Communication Centre unavailable.');
+  const v=values(),type=v.key==='christmas-2026'&&v.includes_replay?(recipientRole==='teacher'?'christmas_teacher':'christmas_student'):'new_year';
+  laOpenMail(type,{});
+  for(const [id,value] of Object.entries({'la-mail-subject':v.subject,'la-mail-heading':v.heading,'la-mail-body':v.body})){
+   const input=document.getElementById(id);if(input){input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}))}
+  }
+  const node=document.getElementById('la-mail-status');if(node)node.textContent='Choose the recipient. Use Copy branded email, then paste it into Gmail and choose Schedule send for '+v.local_time.replace('T',' ')+' Paris. The Academy portal schedule does not schedule this email.';
+ }
+ controls.append(button('Prepare student email draft',()=>emailDraft('student'),true),button('Prepare teacher email draft',()=>emailDraft('teacher'),true));
+}
+window.LAOpenScheduledMessages=()=>seasonalManager().catch(e=>alertBox(e.message||'Messages unavailable.'));
+
+function panel(scope,subject,name){const id='la-intel-home';if(document.getElementById(id))return;const host=el('section',null,'la-intel-panel');host.id=id;if(teacher&&app.querySelector('section'))app.querySelector('section').after(host);else app.append(host);if(!teacher){studentPanel(host);return}host.append(el('div','LIVINGSTONE ACADEMY','la-intel-kicker'),el('h2',scope==='student'?'Student Academic Replay':'Academy Replay & Assurance'));if(scope==='student'){host.append(button('Generate / review Academic Replay',()=>teacherReplay('student',subject,name)));return}host.append(button('Student Replays',studentReplayPicker),button('Teacher Replay',()=>teacherReplay('teacher','','Teacher')),button('Academy Replay',()=>teacherReplay('academy','','Academy')),button('Intelligence & Assurance Centre',operations),button('Scheduled messages',seasonalManager));seasonalInboxButton(host);}
 const oldStudent=studentHome,oldTeacher=teacherHome,oldRecord=studentRecord;
 studentHome=function(...args){const result=oldStudent.apply(this,args);panel('student');return result};
 teacherHome=function(...args){const result=oldTeacher.apply(this,args);panel('academy');return result};

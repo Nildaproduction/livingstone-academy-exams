@@ -57,3 +57,17 @@
 .la-replay-avatar-cover h2{margin:2px 0}
 @media(max-width:600px){.la-avatar-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.la-avatar-grid .la-avatar-tile{padding:5px}.la-avatar-preview{max-width:230px}.la-replay-avatar-cover>.la-avatar-portrait{width:min(100%,240px)}}
 @media(prefers-reduced-motion:reduce){.la-replay-avatar-cover>.la-avatar-portrait,.la-replay-avatar-cover>.la-avatar-community{animation:none}}
+
+/* Scheduled seasonal messages in the original Academy identity */
+.la-seasonal-editor label{display:block;margin:12px 0;color:#F8F3E6}
+.la-seasonal-editor input:not([type=checkbox]),.la-seasonal-editor textarea,.la-seasonal-editor select{display:block;width:100%;margin:5px 0;box-sizing:border-box}
+.la-seasonal-editor .la-seasonal-check{display:flex;align-items:center;gap:10px}
+.la-seasonal-editor .la-seasonal-check input{width:auto;margin:0}
+.la-seasonal-letter{background:#F8F3E6;color:#0A2342;border:1px solid #C7A247;border-radius:14px;overflow:hidden;padding:0 22px 20px;max-width:640px;margin:10px auto}
+.la-seasonal-masthead{margin:0 -22px 22px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:25px 15px;background:#0A2342;color:#F8F3E6;border-bottom:3px solid #C7A247;text-align:center}
+.la-seasonal-masthead img{width:88px;height:88px;object-fit:contain}
+.la-seasonal-masthead strong{font:600 clamp(20px,4vw,30px) Georgia,serif}
+.la-seasonal-masthead small{color:#C7A247}
+.la-seasonal-letter h2{color:#0A2342;font:600 28px Georgia,serif}
+.la-seasonal-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;color:#283b4b}
+.la-seasonal-letter .la-intel-kicker{color:#755b2c}
