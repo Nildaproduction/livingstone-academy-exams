@@ -1,0 +1,11 @@
+# Historical class scanner
+
+Teacher portal → AMS → Reservations → Scan historical classes (also available in an individual student profile). Choose student, take photos or upload Superprof screenshots, review source text, extract dates, check every row, confirm duration and rate, and mark completed / cancelled / absent. Paris time is used. Dates without a year use the teacher-selected year. Missing and ambiguous fields must be reviewed; handwriting quality varies. OCR uses a version-pinned browser Tesseract engine; photos and raw transcription are not uploaded to the database or a hosted OCR API. The engine and language models must load over the network.
+
+The import uses the existing server-authorized reservation and status RPCs, with no email or room creation. Only past finished time slots are accepted. Confirmed payments, receipts and original meetings are never fabricated. The scanner checks existing and in-batch overlapping records for the same student. Because the existing reserve and status operations are separate, interruption can leave a reserved record that needs manual completion; stop on failure and check Reservations before retrying. Do not run simultaneous imports in different tabs. Historical records are included in the existing finance and attendance views.
+
+After import, choose Back up to Google Calendar. This requires the Calendar API enabled and consent with the official Academy Google account (calendar.events.owned scope, email verification). It creates private, transparent events with no attendees, reminders, email invitations or new Google Meet conferences; class dates and Academy references only. Stable event IDs allow safe retries and conflicts are not overwritten. Alternatively download the .ics file for private Calendar import. Calendar event creation is a historical backup, not evidence a meeting occurred.
+
+Tests: node tests/class-scanner.cjs. Mock tests cover parser, French/English date formats, Paris daylight-saving transitions, validation, duplicate prevention, authenticated teacher gate, interruption reporting, calendar privacy and no invitations. Live OCR against actual handwriting/Superprof screenshots, phone camera behavior, actual Google OAuth/Calendar connection and production end-to-end test remain to be validated before release.
+
+No live data changes or emails have been made by this branch.
