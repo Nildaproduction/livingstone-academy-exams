@@ -13,3 +13,60 @@ html.lac-room-open,html.lac-room-open body{overflow:hidden}
 @media(prefers-reduced-motion:reduce){.lac-v2 *{animation:none!important}}
 
 .lac-v2 .lac-message a{color:#f4d68c;text-decoration:underline;overflow-wrap:anywhere}.lac-v2 .lac-header{padding-top:max(10px,env(safe-area-inset-top))}
+
+
+/* Independent camera and presentation tracks, Academy-branded presentation workspace. */
+.lac-v2 .lac-stage{display:block;isolation:isolate}
+.lac-v2 .lac-camera-wall{position:relative;width:100%;height:100%;min-width:0;min-height:0}
+.lac-v2 .lac-remote-tile{position:absolute;inset:0;min-width:0;min-height:0;overflow:hidden;border-radius:inherit;background:#10263d}
+.lac-v2 .lac-remote-tile>video{width:100%;height:100%;object-fit:contain;display:block;background:#081828}
+.lac-v2 .lac-camera-caption{position:absolute;left:9px;bottom:8px;z-index:1;padding:4px 9px;background:#071724d9;color:#f4f5f9;border-radius:7px;font-size:11px;max-width:calc(100% - 18px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lac-v2 .lac-remote-tile:has(.lac-placeholder:not([hidden])) .lac-camera-caption{display:none}
+.lac-v2 .lac-local-avatar{display:grid;place-items:center;border:1px solid #c7a24780;background:#21415a;color:#e9d191;font-size:22px;font-weight:700;width:50px;height:50px;border-radius:50%}
+.lac-v2 .lac-local{z-index:2}
+.lac-v2 .lac-stage .lac-pip,.lac-v2 .lac-stage .lac-fullscreen{z-index:3}
+.lac-v2 .lac-stage.lac-has-presentation{display:grid;grid-template-columns:minmax(0,1fr) clamp(128px,21%,230px);gap:9px;padding:8px;overflow:hidden;background:#091929}
+.lac-v2 .lac-has-presentation .lac-camera-wall{display:grid;grid-template-rows:repeat(2,minmax(0,1fr));gap:8px;padding-top:36px}
+.lac-v2 .lac-has-presentation .lac-remote-tile,.lac-v2 .lac-has-presentation .lac-local{position:relative;inset:auto;width:100%;max-width:none;height:100%;aspect-ratio:auto;border:1px solid #ffffff26;border-radius:12px;min-height:0;box-shadow:none}
+.lac-v2 .lac-has-presentation .lac-local video,.lac-v2 .lac-has-presentation .lac-remote-tile>video{object-fit:contain}
+.lac-v2 .lac-has-presentation .lac-placeholder{padding:5px;gap:5px}
+.lac-v2 .lac-has-presentation .lac-placeholder strong{font-size:12px;line-height:1.2;overflow-wrap:anywhere}
+.lac-v2 .lac-has-presentation .lac-placeholder span{font-size:10px;line-height:1.15}
+.lac-v2 .lac-has-presentation .lac-avatar{width:42px;height:42px;font-size:16px}
+.lac-v2 .lac-has-presentation .lac-pip{left:auto;right:90px;top:8px;font-size:10px!important;padding:6px}
+.lac-v2 .lac-has-presentation .lac-fullscreen{right:8px;top:8px;font-size:10px!important;padding:6px 8px}
+.lac-v2 .lac-presentation-zone{min-width:0;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:#10263d;border:1px solid #c7a24759;border-radius:12px;overflow:hidden}
+.lac-v2 .lac-presentation-head{display:flex;justify-content:space-between;align-items:center;gap:5px;padding:5px 9px;color:#f0d99d;font-weight:650;font-size:12px;min-width:0;flex-wrap:wrap}
+.lac-v2 .lac-presentation-switch{display:flex;flex-wrap:wrap;gap:3px}
+.lac-v2 .lac-presentation-switch button{min-height:26px;font-size:10px;padding:5px 7px;margin:0}
+.lac-v2 .lac-screen-wrap{min-width:0;min-height:0;position:relative;display:grid;place-items:center;overflow:hidden;background:#071724}
+.lac-v2 .lac-screen-wrap video{width:100%;height:100%;min-height:0;object-fit:contain}
+.lac-v2 .lac-screen-wait{position:absolute;inset:0;display:grid;place-items:center;color:#c7d6e7;background:#0a1a2b;text-align:center;padding:12px}
+.lac-v2 .lac-board-workspace{display:grid;min-height:0;min-width:0;grid-template-rows:auto auto minmax(0,1fr) auto;gap:5px;padding:5px 8px 8px;background:#152d44}
+.lac-v2 .lac-board-tools{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;min-width:0}
+.lac-v2 .lac-board-tools strong{color:#ebd79f;font-size:11px;font-weight:600}
+.lac-v2 .lac-board-actions{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.lac-v2 .lac-board-actions button{font-size:11px;min-height:28px;padding:5px 8px;margin:0}
+.lac-v2 .lac-board-controls{gap:6px;min-width:0}
+.lac-v2 .lac-board-controls label{margin:0;color:#c9d8e6}
+.lac-v2 .lac-board-controls input[type=range]{margin:0;width:85px}
+.lac-v2 .lac-board-controls .lac-swatch{width:23px;height:23px;min-height:23px;margin:2px}
+.lac-v2 .lac-board-canvas{min-width:0;min-height:0;display:grid;place-items:center;background:#0a2134;border-radius:7px;overflow:hidden}
+.lac-v2 .lac-board-canvas canvas{display:block;max-width:100%;max-height:100%;width:auto;height:auto;aspect-ratio:16/9;object-fit:contain;background:#fff;touch-action:none;cursor:crosshair;border-radius:4px}
+.lac-v2 [data-room-node="board-status"]{display:block;color:#bbcede;font-size:10px;line-height:1.3}
+@media(max-width:949px){
+ .lac-v2 .lac-stage.lac-has-presentation{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) clamp(69px,23%,120px);gap:6px;padding:5px}
+ .lac-v2 .lac-has-presentation .lac-camera-wall{grid-template-rows:minmax(0,1fr);grid-template-columns:repeat(2,minmax(0,1fr));padding-top:0;padding-right:0;gap:6px}
+ .lac-v2 .lac-has-presentation .lac-pip,.lac-v2 .lac-has-presentation .lac-fullscreen{top:auto;bottom:5px;min-height:25px;font-size:9px!important;padding:4px}
+ .lac-v2 .lac-has-presentation .lac-pip{right:70px}.lac-v2 .lac-has-presentation .lac-fullscreen{right:5px}
+ .lac-v2 .lac-has-presentation .lac-placeholder .lac-avatar{height:27px;width:27px;font-size:11px}
+ .lac-v2 .lac-has-presentation .lac-placeholder{gap:2px}.lac-v2 .lac-has-presentation .lac-placeholder strong{font-size:10px}.lac-v2 .lac-has-presentation .lac-placeholder span{font-size:9px}
+ .lac-v2 .lac-has-presentation .lac-local span,.lac-v2 .lac-has-presentation .lac-camera-caption{font-size:9px;padding:3px;bottom:0}
+ .lac-v2 .lac-has-presentation .lac-local-avatar{height:32px;width:32px;font-size:14px}
+ .lac-v2 .lac-presentation-head{padding:4px 6px;font-size:10px}
+ .lac-v2 .lac-board-workspace{padding:4px;gap:3px}
+ .lac-v2 .lac-board-actions{gap:3px}.lac-v2 .lac-board-actions button{min-height:24px;padding:4px 5px;font-size:9px}
+ .lac-v2 .lac-board-controls{gap:2px}.lac-v2 .lac-board-controls .lac-swatch{width:20px;height:20px;min-height:20px}
+ .lac-v2 .lac-board-tools strong{font-size:10px}
+ .lac-v2.lac-tools-open:not(.lac-focus):has(.lac-has-presentation) .lac-grid{grid-template-rows:minmax(280px,2fr) minmax(90px,1fr)}
+}
