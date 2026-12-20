@@ -6,7 +6,7 @@
   root.classList.add('la-campus-loading');
   const started = performance.now();
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-  const minVisible = reduced ? 0 : 780;
+  const minVisible = reduced ? 0 : 250;
   let observer, endTimer, requested = false, finished = false;
   // Keep the emblem visible for a brief entrance; never delay a slow or failed page indefinitely.
   const dismiss = () => {
@@ -17,6 +17,7 @@
     root.classList.remove('la-campus-loading');
     splash.classList.add('la-campus-dismissing');
     splash.setAttribute('aria-hidden', 'true');
+    splash.style.pointerEvents='none';
     window.setTimeout(() => splash.remove(), reduced ? 0 : 300);
   };
   const ready = () => {

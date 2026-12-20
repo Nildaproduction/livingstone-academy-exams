@@ -12,6 +12,31 @@ const nowMonth=()=>monthOf(Date.now());
 const host=()=>document.getElementById('ams-content');
 let tab='overview',data=null,month=nowMonth(),notice='',busy=false,deepLinkUsed=false,profileIndex=null,profileFilter=null,returnProfile=null;
 let archiveEmail='',archiveMonth='';
+let amsCache=null,amsRead=null,amsRevision=0,taskContext=null;
+const currentCache=()=>amsCache?.session===LAUI.session()?amsCache:null;
+LAUI.onReset(()=>{amsCache=null;amsRead=null;data=null;taskContext=null;busy=false;amsRevision++;closeModal()});
+function cacheAMS(force=false){
+ const session=LAUI.session(),old=currentCache();
+ if(!force&&old&&Date.now()-old.time<15000)return Promise.resolve(old.value);
+ if(!force&&amsRead?.session===session)return amsRead.promise;
+ const revision=++amsRevision;
+ const promise=loadAMS().then(value=>{
+  if(session===LAUI.session()&&revision===amsRevision)amsCache={session,time:Date.now(),value};
+  return value;
+ }).finally(()=>{if(amsRead?.promise===promise)amsRead=null});
+ amsRead={session,promise};return promise;
+}
+function applyCached(screen,render,handleError,initial){
+ const session=LAUI.session(),stamp=LAUI.stamp(),cached=currentCache();
+ if(cached){data=cached.value;initial?.();render();if(Date.now()-cached.time<15000)return Promise.resolve()}
+ const pending=cacheAMS(),revision=amsRevision;
+ return pending.then(value=>{
+  if(revision!==amsRevision||session!==LAUI.session()||!screen.isConnected||screen!==app.querySelector(view==='ams'?'.ams-shell':'#ams-profile-record'))return;
+  if(cached&&stamp!==LAUI.stamp())return;
+  if(cached&&JSON.stringify(cached.value)===JSON.stringify(value))return;
+  data=value;if(!cached)initial?.();render();
+ }).catch(e=>{if(session===LAUI.session()&&screen.isConnected)handleError(e)});
+}
 function $ (id){return document.getElementById('ams-'+id)}
 async function rpc(action,payload={}){const {data,error}=await db.rpc('la_ams_portal',{p_action:action,p_data:payload});if(error)throw Error(error.message);return data}
 async function termRPC(action,payload={}){const {data,error}=await db.rpc('la_ams_terms',{p_action:action,p_data:payload});if(error)throw Error(error.message);return data}
@@ -40,10 +65,10 @@ function mount(){
  const card=document.createElement('section');card.id='ams-entry';card.className='ams-entry';
  card.innerHTML='<div class="row"><div><small class="tag">LIVINGSTONE ACADEMY</small><h2>'+tr('Academic Management System','Mon espace de cours')+'</h2><p class="muted">'+tr('Reservations · Finance · Receipts · Homework','Cours réservés · Devoirs · Paiements · Reçus')+'</p></div>'+btn(tr('Open AMS','Ouvrir mon espace'),'open')+(T&&window.LAPhoneScan?btn('Academy Scan','phone-scan','',true):'')+'</div><div id="ams-home-rings"></div><div id="ams-home-classes"></div>';
  const first=app.querySelector('section');if(first)first.after(card);else app.prepend(card);
- let studentSnapshot=null;card.addEventListener('click',e=>{const b=e.target.closest('[data-ams]');if(!b)return;if(b.dataset.ams==='open')open('overview');if(b.dataset.ams==='phone-scan')openPhoneScanner('');if(b.dataset.ams==='home-room'){const l=studentSnapshot?.lessons.find(x=>x.id===b.dataset.id);if(l)launchClassroom(l,studentSnapshot)}});
+ let studentSnapshot=null;card.addEventListener('click',e=>{const b=e.target.closest('[data-ams]');if(!b)return;if(b.dataset.ams==='open')LAUI.click(b,()=>open('overview'));if(b.dataset.ams==='phone-scan')LAUI.click(b,()=>openPhoneScanner(''));if(b.dataset.ams==='home-room'){const l=studentSnapshot?.lessons.find(x=>x.id===b.dataset.id);if(l)LAUI.click(b,()=>launchClassroom(l,studentSnapshot))}});
  if(T&&!deepLinkUsed&&new URLSearchParams(location.search).get('scan')==='1'){deepLinkUsed=true;queueMicrotask(()=>openPhoneScanner(''));return}
  if(!T&&!deepLinkUsed&&new URLSearchParams(location.search).get('ams')==='reservations'){deepLinkUsed=true;queueMicrotask(()=>open('reservations'));return}
- if(!T)rpc('home').then(d=>{if(view==='home'&&document.getElementById('ams-home-rings')){studentSnapshot=d;document.getElementById('ams-home-rings').innerHTML=rings(d);const upcoming=d.lessons.filter(l=>l.status==='reserved').sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at)).slice(0,3);document.getElementById('ams-home-classes').innerHTML='<div class="ams-student-next"><h3>Mes prochains cours</h3>'+(upcoming.map(l=>'<article class="ams-card"><div class="row"><div><h3>'+E(l.title)+'</h3><small>'+E(fmt(l.starts_at)+' · '+l.duration+' min')+'</small></div>'+btn('Rejoindre la salle','home-room',l.id)+'</div></article>').join('')||empty('Aucun cours réservé.'))+'</div>'}}).catch(()=>{});
+ if(!T)rpc('home').then(d=>{if(view==='home'&&card.isConnected&&document.getElementById('ams-entry')===card){studentSnapshot=d;document.getElementById('ams-home-rings').innerHTML=rings(d);const upcoming=d.lessons.filter(l=>l.status==='reserved').sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at)).slice(0,3);document.getElementById('ams-home-classes').innerHTML='<div class="ams-student-next"><h3>Mes prochains cours</h3>'+(upcoming.map(l=>'<article class="ams-card"><div class="row"><div><h3>'+E(l.title)+'</h3><small>'+E(fmt(l.starts_at)+' · '+l.duration+' min')+'</small></div>'+btn('Rejoindre la salle','home-room',l.id)+'</div></article>').join('')||empty('Aucun cours réservé.'))+'</div>'}}).catch(()=>{});
 
 }
 function mountStudentRecord(i){
@@ -51,8 +76,8 @@ function mountStudentRecord(i){
  const section=document.createElement('section');section.id='ams-profile-record';section.className='ams-profile-record';section.dataset.email=student.email.toLowerCase();
  section.innerHTML='<div class="row"><h2>Classes & learning</h2>'+btn('Reserve a class','profile-reserve')+btn('Scan historical classes','scan-history',student.email,true)+(window.LAPhoneScan?btn('Academy Scan','phone-scan',student.email,true):'')+'</div><p id="ams-notice" role="status"></p><div id="ams-profile-content">'+empty('Loading this student’s reservations…')+'</div>';
  const first=app.querySelector('section');if(first)first.after(section);else app.prepend(section);
- section.addEventListener('click',e=>{const b=e.target.closest('[data-ams]');if(!b)return;if(b.dataset.ams==='profile-reserve'){open('reservations',student.email.toLowerCase(),i);return}if(b.dataset.ams==='profile-refresh'){task(()=>refresh('Student classes refreshed.'));return}click(e)});
- loadAMS().then(d=>{if(view==='studentRecord'&&document.getElementById('ams-profile-record')===section){data=d;renderProfile()}}).catch(e=>{if(section.isConnected)section.querySelector('#ams-profile-content').textContent='Unable to load classes: '+e.message});
+ section.addEventListener('click',e=>{const b=e.target.closest('[data-ams]');if(!b)return;if(b.dataset.ams==='profile-reserve'){LAUI.click(b,()=>open('reservations',student.email.toLowerCase(),i));return}if(b.dataset.ams==='profile-refresh'){LAUI.click(b,()=>task(()=>refresh('Student classes refreshed.')));return}click(e)});
+ applyCached(section,renderProfile,e=>{const target=section.querySelector('#ams-profile-content');if(!data&&target)target.textContent='Unable to load classes: '+e.message;else showNotice('Refresh to check for updates: '+e.message,true)});
 }
 function renderProfile(){
  const section=document.getElementById('ams-profile-record'),host=document.getElementById('ams-profile-content');if(!section||!host||!data||view!=='studentRecord')return;
@@ -65,9 +90,10 @@ studentRecord=function(i){originalRecord(i);if(T)mountStudentRecord(i)};
 const originalTeacher=teacherHome, originalStudent=studentHome;
 teacherHome=function(){originalTeacher();mount()};studentHome=function(){originalStudent();mount()};if(view==='home'&&home)mount();
 async function open(next='overview',email=null,fromProfile=null){
- profileFilter=T?email:null;returnProfile=T?fromProfile:null;view='ams';tab=next; data=null;app.innerHTML='<section class="ams-shell"><div class="row"><div><small class="tag">LIVINGSTONE ACADEMY</small><h2>Academic Management System</h2></div><div>'+btn(returnProfile!==null?'Back to student':tr('Examination Centre','Centre d’examen'),'back','',true)+btn(tr('Refresh','Actualiser'),'refresh','',true)+'</div></div><nav id="ams-nav" aria-label="AMS modules"></nav><p id="ams-notice" role="status" aria-live="polite"></p><div id="ams-content">'+empty(tr('Loading…','Chargement…'))+'</div></section>';
+ profileFilter=T?email:null;returnProfile=T?fromProfile:null;view='ams';tab=next;data=null;app.innerHTML='<section class="ams-shell"><div class="row"><div><small class="tag">LIVINGSTONE ACADEMY</small><h2>Academic Management System</h2></div><div>'+btn(returnProfile!==null?'Back to student':tr('Examination Centre','Centre d’examen'),'back','',true)+btn(tr('Refresh','Actualiser'),'refresh','',true)+'</div></div><nav id="ams-nav" aria-label="AMS modules"></nav><p id="ams-notice" role="status" aria-live="polite"></p><div id="ams-content">'+empty(tr('Loading…','Chargement…'))+'</div></section>';
  const shell=app.querySelector('.ams-shell');shell.addEventListener('click',click);shell.addEventListener('submit',submit);shell.addEventListener('change',change);
- try{data=await loadAMS();if(view==='ams'){if(T&&profileFilter&&next==='reservations'){const nextClass=data.lessons.filter(l=>l.email===profileFilter&&l.status==='reserved').sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at))[0];month=nextClass?monthOf(nextClass.starts_at):nowMonth()}if(!T&&next==='reservations'){const requested=new URLSearchParams(location.search).get('month');const upcoming=data.lessons.filter(l=>l.status==='reserved'&&new Date(l.starts_at)>=new Date()).sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at));if(/^\d{4}-(0[1-9]|1[0-2])$/.test(requested||''))month=requested;else if(upcoming.length)month=monthOf(upcoming[0].starts_at)}render()}}catch(e){showNotice(e.message,true)}
+ const initial=()=>{if(T&&profileFilter&&next==='reservations'){const nextClass=data.lessons.filter(l=>l.email===profileFilter&&l.status==='reserved').sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at))[0];month=nextClass?monthOf(nextClass.starts_at):nowMonth()}if(!T&&next==='reservations'){const requested=new URLSearchParams(location.search).get('month');const upcoming=data.lessons.filter(l=>l.status==='reserved'&&new Date(l.starts_at)>=new Date()).sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at));if(/^\d{4}-(0[1-9]|1[0-2])$/.test(requested||''))month=requested;else if(upcoming.length)month=monthOf(upcoming[0].starts_at)}};
+ await applyCached(shell,render,e=>showNotice(e.message,true),initial);
 }
 const nav=T?[['overview','Overview'],['reservations','Reservations'],['finance','Finance Centre'],['receipts','Receipts'],['homework','Homework'],['terms','Term results']]:[['overview','Tableau de bord'],['reservations','Calendrier'],['finance','Paiements'],['receipts','Reçus'],['homework','Devoirs'],['terms','Résultats du trimestre']];
 function render(){
@@ -75,7 +101,7 @@ function render(){
  $('nav').innerHTML=nav.map(([k,l])=>'<button type="button" data-ams="tab" data-id="'+k+'" class="'+(tab===k?'':'secondary')+'" aria-pressed="'+(tab===k)+'">'+E(l)+'</button>').join('');
  host().innerHTML=({overview,reservations,finance,receipts,homework,terms})[tab](); 
 }
-window.LAOpenLessonReservation=(email,title,duration)=>{if(!T||!userProfile?.teacher)return;return open('reservations',email||null).then(()=>{const titleField=host()?.querySelector('[name=title]');if(titleField&&title)titleField.value=title;const durationField=host()?.querySelector('[name=duration]');if(durationField&&Number(duration)>=15&&Number(duration)<=480)durationField.value=duration;titleField?.focus()})};
+window.LAOpenLessonReservation=(email,title,duration)=>{if(!T||!userProfile?.teacher)return;const opening=open('reservations',email||null),shell=app.firstElementChild;return opening.then(()=>{if(view!=='ams'||tab!=='reservations'||shell!==app.firstElementChild)return;const titleField=host()?.querySelector('[name=title]');if(titleField&&title)titleField.value=title;const durationField=host()?.querySelector('[name=duration]');if(durationField&&Number(duration)>=15&&Number(duration)<=480)durationField.value=duration;titleField?.focus()})};
 const receiptLocked=l=>data.receipts.some(r=>r.items.some(i=>i.id===l.id));
 const validMeet=l=>/^https:\/\/meet\.google\.com\/[a-zA-Z0-9-]+$/.test(l.meet_url||'');
 function lessonCard(l){
@@ -245,8 +271,24 @@ async function notifyReservations(list,update=false){
   try{await recordReservationEmail(list,messageId)}catch(e){showNotice('Gmail accepted the email, but the delivery log failed. Check Sent; do not resend automatically.',true)}
  }catch(e){showNotice('Class saved. Email not confirmed: '+e.message+' Check Gmail Sent before retrying.',true)}
 }
-async function refresh(message=''){data=await loadAMS();if(view==='ams'||view==='studentRecord'){closeModal();if(view==='ams')render();else renderProfile();showNotice(message)}}
-async function task(fn){if(busy)return;busy=true;try{await fn()}catch(e){const target=$('dialog-error');if(target)target.textContent=e.message;else showNotice(e.message,true)}finally{busy=false}}
+async function refresh(message=''){
+ const context=taskContext||{screen:app.firstElementChild,session:LAUI.session(),dialog:$('dialog'),tab};
+ if(context.session!==LAUI.session())return false;
+ const value=await cacheAMS(true);
+ if(context.session!==LAUI.session())return false;
+ if((view==='ams'||view==='studentRecord')&&context.screen===app.firstElementChild&&context.tab===tab&&context.dialog===$('dialog')){
+  data=value;closeModal();if(view==='ams')render();else renderProfile();showNotice(message);return true;
+ }
+ if(message&&context.session===LAUI.session())msg.textContent=message+' '+tr('Refresh the current view if needed.','Actualisez la page si nécessaire.');
+ return false;
+}
+async function task(fn){
+ if(busy){const message=tr('Another action is still running. Please wait before saving again.','Une opération est en cours. Patientez avant de réessayer.');const target=$('dialog-error');if(target)target.textContent=message;else showNotice(message,true);return}
+ const context={screen:app.firstElementChild,session:LAUI.session(),dialog:$('dialog'),tab};
+ taskContext=context;busy=true;
+ try{await fn()}catch(e){if(context.session===LAUI.session()){const target=context.dialog?.isConnected?context.dialog.querySelector('#ams-dialog-error'):null;if(target)target.textContent=e.message;else if(context.screen===app.firstElementChild)showNotice(e.message,true);else msg.textContent=e.message}}
+ finally{if(taskContext===context){busy=false;taskContext=null}}
+}
 async function change(e){if(T&&e.target.name==='starts_at'&&e.target.form?.dataset.form==='reserve'){const due=e.target.form.elements.payment_due_at;if(due&&!due.dataset.manual)due.value=e.target.value?e.target.value.slice(0,10)+'T00:00':'';}if(T&&e.target.name==='payment_due_at'&&e.target.form?.dataset.form==='reserve'){e.target.dataset.manual='1';}if(e.target.id==='ams-archive-email'||e.target.id==='ams-archive-month'){if(e.target.id==='ams-archive-email')archiveEmail=e.target.value;else archiveMonth=e.target.value;const target=$('receipt-archive');if(target)target.innerHTML=archiveList();return}if(e.target.id==='ams-month'){month=e.target.value;render()}if(e.target.id==='ams-note-file'&&e.target.files[0]){try{if(e.target.files[0].size>40000)throw Error('Text file exceeds 40 KB.');$('note-text').value=await e.target.files[0].text()}catch(x){$('dialog-error').textContent=x.message}}}
 async function openPhoneScanner(initialEmail=''){
  if(!T||!userProfile?.teacher||!window.LAPhoneScan)return;
@@ -255,10 +297,11 @@ async function openPhoneScanner(initialEmail=''){
  window.LAPhoneScan.open({client:db,students,initialEmail:initialEmail.toLowerCase(),existing:snapshot.lessons,refresh:()=>refresh('Reservations updated from reviewed scan.'),confirm:LAConfirm});
  }catch(e){err(e);}
 }
-async function click(e){
- const b=e.target.closest('[data-ams]');if(!b)return;const action=b.dataset.ams,id=b.dataset.id,l=data?.lessons.find(x=>x.id===id),r=data?.receipts.find(x=>x.id===id),h=data?.homework.find(x=>x.id===id);
+function click(e){const b=e.target.closest('[data-ams]');if(b)LAUI.click(b,()=>handleClick(b))}
+async function handleClick(b){
+ const action=b.dataset.ams,id=b.dataset.id,l=data?.lessons.find(x=>x.id===id),r=data?.receipts.find(x=>x.id===id),h=data?.homework.find(x=>x.id===id);
  if(action==='close'){closeModal();return}
- if(action==='back'){closeModal();data=null;if(returnProfile!==null){const i=returnProfile;returnProfile=null;profileFilter=null;studentRecord(i)}else await run(loadHome);return}
+ if(action==='back'){closeModal();if(returnProfile!==null){const i=returnProfile;returnProfile=null;profileFilter=null;studentRecord(i);window.scrollTo(0,0)}else backHome();return}
  if(action==='tab'){tab=id;render();return}
  if(action==='receipt-clear'){archiveEmail='';archiveMonth='';render();return}
  if(action==='receipt-view'&&r){modal(tr('Official payment receipt','Reçu de paiement officiel'),receiptDetails(r));return}
@@ -288,8 +331,9 @@ async function click(e){
   else if(action==='hw-file'&&h?.submission?.attachment){const {data:blob,error}=await db.storage.from('la-ams-homework').download(h.submission.attachment);if(error)throw error;const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=h.submission.attachment.split('/').pop();a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
  });
 }
-async function submit(e){
- const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const action=f.dataset.form,id=f.dataset.id,fd=new FormData(f),v=Object.fromEntries(fd);await task(async()=>{
+function submit(e){const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();LAUI.click(e.submitter||f.querySelector('button:not([type=button])'),()=>handleSubmit(f))}
+async function handleSubmit(f){
+ const action=f.dataset.form,id=f.dataset.id,fd=new FormData(f),v=Object.fromEntries(fd);await task(async()=>{
  if(action==='reserve'||action==='edit'){const starts=parisISO(v.starts_at),duration=Number(v.duration),repeats=Number(v.repeats||1);
   if(action==='reserve'&&window.LAUpgrade){
    const slots=LAUpgrade.reservationSlots(v.starts_at,duration,repeats,parisISO);
@@ -297,7 +341,7 @@ async function submit(e){
    if(conflicts.length)throw Error('Overlapping reservation(s): '+conflicts.map(l=>l.title+' · '+fmt(l.starts_at)).join('; ')+'. Change the time before saving.');
    if(!await LAConfirm('Reserve '+slots.length+' class(es)?',{detail:slots.map(s=>fmt(s.start)+' · '+duration+' min').join(' | ')+' · '+euro(Math.round(Number(v.rate)*100*duration/60))+' per class. '+(fd.has('notify')?'Reservation email will be prepared.':'No reservation email requested.')}))return;
   }
-  const result=await rpc(action,{...v,id,starts_at:starts,duration,rate_cents:Math.round(Number(v.rate)*100),repeats,payment_due_at:v.payment_due_at?parisISO(v.payment_due_at):null});month=monthOf(result.lessons[0].starts_at);await refresh(action==='edit'?'Class updated.':'Reservation saved.');if(fd.has('notify'))await notifyReservations(result.lessons,action==='edit')}
+  const result=await rpc(action,{...v,id,starts_at:starts,duration,rate_cents:Math.round(Number(v.rate)*100),repeats,payment_due_at:v.payment_due_at?parisISO(v.payment_due_at):null});month=monthOf(result.lessons[0].starts_at);const stillHere=await refresh(action==='edit'?'Class updated.':'Reservation saved.');if(stillHere&&fd.has('notify'))await notifyReservations(result.lessons,action==='edit')}
  else if(action==='pay'||action==='correct_payment'){await rpc(action,{id,method:v.method,reference:v.reference,paid_at:parisISO(v.paid_at),reason:v.reason});await refresh('Payment recorded. Finance updated.')}
  else if(action==='remove'||action==='void_payment'){await rpc(action,{id,reason:v.reason});await refresh(action==='remove'?'Class deleted.':'Erroneous payment voided; finance updated.')}
  else if(action==='meet'||action==='notes'){await rpc(action,{id,...v});await refresh('Saved.')}

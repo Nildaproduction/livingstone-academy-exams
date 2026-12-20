@@ -4,7 +4,7 @@
 const teacher=role==='teacher', release=Date.parse('2026-12-25T00:00:00+01:00');
 const logo='assets/livingstone-monogram.png';
 const el=(tag,txt,cls)=>{const x=document.createElement(tag);if(txt!=null)x.textContent=String(txt);if(cls)x.className=cls;return x};
-const button=(label,fn,secondary=false)=>{const b=el('button',label,secondary?'secondary':'');b.type='button';b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){alertBox(e.message||'Action failed.')}finally{b.disabled=false}};return b};
+const button=(label,fn,secondary=false)=>{const b=el('button',label,secondary?'secondary':'');b.type='button';b.onclick=()=>LAUI.action(b,async()=>{b.disabled=true;try{await fn()}catch(e){alertBox(e.message||'Action failed.')}finally{b.disabled=false}});return b};
 const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(Number(n||0)/100);
 const fmt=t=>new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',dateStyle:'medium',timeStyle:'short'}).format(new Date(t));
 const metric=(label,value)=>{const x=el('div',null,'la-intel-metric');x.append(el('small',label),el('strong',value??'—'));return x};
