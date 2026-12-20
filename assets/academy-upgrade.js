@@ -5,7 +5,7 @@ const items=[
 ['Smart reservations','Recurring lessons, Paris time and conflict checking','released','Weekly reservation review and overlap detection available. Server-side concurrency enforcement still pending.'],
 ['Historical scanner','Phone camera, OCR, Superprof import and duplicate prevention','existing','Existing scanner and phone entry; device and handwritten OCR acceptance pending.'],
 ['Finance','Monthly summaries, overdue reminders and receipt preparation','existing','Finance and receipts exist; automatic reminders and scheduled reconciliation not verified.'],
-['Virtual classroom','Full-height room, controls, presentation, chat, reconnect','released','Responsive controls and optional floating video released; cross-network, Safari and TURN validation outstanding.'],
+['Virtual classroom','Full-height room, controls, presentation, chat, reconnect','released','Independent camera/presentation tracks and private/shared whiteboard workspace released; two-device, Safari and TURN validation outstanding.'],
 ['Security and backups','Automated checks, incident alerts and daily restorable backups','existing','Assurance Centre exists; automatic backups, restore drill and email delivery pending.'],
 ['Notification Centre','Student, teacher and parent notifications','pending','Requires durable notification delivery and role permissions.'],
 ['Google Wallet','Digital identity passes and publishing approval','pending','Issuer approval and signed pass testing required.'],
@@ -41,3 +41,4 @@ function reservationSlots(local,duration,repeats,convert){if(!Number.isInteger(r
 function conflicts(slots,lessons){return lessons.filter(l=>l.status==='reserved'&&slots.some(s=>Date.parse(s.start)<Date.parse(l.starts_at)+Number(l.duration)*60000&&Date.parse(l.starts_at)<Date.parse(s.end)))}
 window.LAUpgrade={openRoadmap,openStudio,reservationSlots,conflicts,makePlan,items:items.map(x=>x.slice())};
 })();
+
