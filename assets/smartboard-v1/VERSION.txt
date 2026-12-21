@@ -1,0 +1,1 @@
+Excalidraw 0.18.1 (MIT), React 18.3.1 (MIT). Built from pinned npm dependencies.
