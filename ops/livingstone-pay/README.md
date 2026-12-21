@@ -1,30 +1,19 @@
-# Livingstone Pay — Phase 1 simulation
+# Livingstone Pay — test environment and payment acknowledgments
 
-Open `livingstone-pay-sandbox.html` in a browser (download the raw HTML; the Academy emblem is embedded). This file is intentionally separate from the real student portal and production Finance Centre. It is not deployed from this branch. The demonstration uses TC (fictional test credits), integer hundredths and fictional account/card IDs. No personal data, genuine financial instrument, live balance, provider credential, email send or production database connection is used. Local browser storage is not a secure ledger or identity system. The browser may reject simultaneous stale-tab writes; it is not transactional across devices.
+The standalone `livingstone-pay-sandbox.html` is linked from the teacher Finance Centre. It uses fictional TC balances, mock cards, family and partner allocations, library purchases, and simulated receipts. It has no real payment provider, database connection, actual email sends or personal data. Local browser storage is only for demonstration, not a secure financial ledger.
 
-## Review checklist
+## Existing Academy Finance Centre
 
-- [x] Lesson payment quantities at demo rates 8 and 12 TC per lesson.
-- [x] Instant test receipt, simulated acknowledgment email preview, print/save PDF.
-- [x] Parent-to-student top-up; relative-to-parent transfer; executive-to-partner test allocation.
-- [x] Executive and learner simulated cards, freeze/unfreeze, per-purchase limits.
-- [x] Fictional Academy library purchases.
-- [x] Monthly wallet statement references original receipts; does not charge twice.
-- [x] Integer ledger checks, insufficient funds, same-browser persistence and balance conservation.
-- [ ] Full browser layout/interaction acceptance test (the local browser executable was unavailable; automated ledger and mocked DOM tests passed).
-- [ ] Teacher approval of receipt wording and deployment of any real Finance Centre feature.
-- [ ] Production identity, parent/guardian permissions, academy isolation, audit log and server-side transaction controls.
-- [ ] Payment institution/provider integration and applicable legal assessment; beyond the simulation.
+The additive database migration in payment-ack.sql was applied to the Academy database. Starting at midnight 23 December 2026 Europe/Paris, actual new teacher-confirmed payments produce numbered payment acknowledgments. No retroactive acknowledgments or emails. Confirm one class or up to 50 unpaid reserved/completed lessons for the same student, using the exact stored amount and actual received date. Partial and excess payments are not accepted by this flow. No funds move.
 
-## Production receipt design (not implemented)
+The student can download their own confirmation PDF. The official Academy Gmail template sends the French acknowledgment and attachment to the registered account email using the existing authorized Gmail connection. An offline or expired connection leaves a pending email; reconnect in Communication Centre and send it from Finance Centre. Ambiguous deliveries require checking Gmail Sent before retry; no automatic retry. Corrections invalidate old acknowledgments. Monthly numbered receipts for completed and paid lessons are unchanged and reviewed before emailing; they are not new payments.
 
-An authorized teacher verifies an incoming external payment, then records payer, actual amount, currency, received date, unique external reference, intended student, and allocation to one or more lessons. Use the *actual* lesson rates and amounts stored on the reservation records, not a hard-coded assumption. Support partial, split, and advance payments. Unallocated funds are a separate prepaid credit liability, not automatically completed lesson revenue. Preserve existing confirmed records and receipt numbers.
+## Review and tests
 
-The database transaction records a payment event and allocations with an idempotency key, generates a unique acknowledgment number, and enqueues the Academy-branded French/English email to the authorized payer/contact. The outbox stores send state, error and retry history so a failed email never confirms the money again. Do not send mail during sandbox testing. A completed and paid lesson can be included in the monthly consolidated receipt once; the receipt refers to payment acknowledgments rather than charging again. Corrections/refunds append audit events instead of erasing history. The teacher previews final monthly documents and reviews before sending. No live payment gateway, transfers or cards until the user authorizes a separate release and a suitable regulated provider is selected.
+- [x] Sandbox balance conservation, integer ledger, insufficient funds, spending limits, freeze/unfreeze, local storage, library purchases and mock statements.
+- [x] Database rollback fixtures: exact batch payment, permissions, cutoff, duplicate confirmation/claim prevention, pending/review/sent states, void invalidation.
+- [x] Mock email tests: disconnected Gmail, date gate, content, duplicate claim, prepare failure, ambiguous acceptance and log failure.
+- [ ] Real Gmail acceptance on the first eligible real payment; no actual emails sent in testing.
+- [ ] Production server-side test ledger/identity and parent/guardian permissions, partner tenant isolation, future payment-provider integration.
 
-## Roadmap
-
-1. Integrate the payment acknowledgment workflow with the current Finance Centre and approved communication template; keep monthly receipts.
-2. Implement server-side sandbox double-entry ledger and authenticated role/tenant boundaries; test virtual accounts and credits without cash.
-3. Introduce guardian controls and library ordering with review, stock and delivery.
-4. Only after legal and provider review, evaluate real collections (and later card issuance/transfers/withdrawals) with a regulated provider. Academy IDs remain separate from financial credentials.
+No banking or withdrawal service is implemented. Keep the test wallets separate from production finance.
