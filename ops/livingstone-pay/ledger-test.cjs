@@ -1,0 +1,35 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');const vm=require('node:vm');
+const html=fs.readFileSync(require('node:path').join(__dirname,'../../livingstone-pay-sandbox.html'),'utf8');
+const js=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const data=new Map();
+const boot=()=>{
+ const els={};const doc={querySelector:()=>({src:'data:image/png;base64,TEST'}),getElementById:id=>els[id]??=( {innerHTML:'',textContent:'',className:'',showModal(){this.open=true},close(){this.open=false}}),addEventListener(){}};
+ const c=vm.createContext({document:doc,window:{addEventListener(){}},localStorage:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)},console,Intl,Date,FormData,confirm:()=>false});vm.runInContext(js,c);
+ return {run:script=>vm.runInContext(script,c),els};
+};
+let {run,els}=boot();
+assert.equal(run("accounts.reduce((s,a)=>s+balance(a.id),0)"),35000);
+assert.equal(run("tuition('parent','learner8',3).amount"),2400);
+assert.equal(run("balance('parent')"),7600);
+run("showReceipt(model.entries[0])");assert.match(els.receiptContent.innerHTML,/Simulated email preview/);assert.match(els.receiptContent.innerHTML,/24.00 TC/);
+run("transfer('parent','learner8',2000,'Guardian top-up')");assert.equal(run("balance('learner8')"),2000);
+run("transfer('family','parent',500,'Family gift')");assert.equal(run("balance('family')"),4500);
+run("setCard('learner8',{frozen:true})");assert.throws(()=>run("buyBook('learner8','reader')"),/frozen/);
+run("setCard('learner8',{frozen:false,limit:300})");assert.throws(()=>run("buyBook('learner8','reader')"),/exceeds/);
+run("setCard('learner8',{limit:1000})");assert.equal(run("buyBook('learner8','reader').amount"),450);
+assert.equal(run("balance('learner8')"),1550);assert.equal(run("balance('library')"),450);
+assert.throws(()=>run("transfer('parent','learner8',999999,'Guardian top-up')"),/Insufficient/);
+assert.throws(()=>run("transfer('learner8','family',500,'Not allowed')"),/not allowed/);
+assert.throws(()=>run("tuition('learner8','learner12',2)"),/valid learner/);
+assert.throws(()=>run("cents('1.234')"),/positive amount/);
+assert.equal(run("cents('12.50')"),1250);
+run("showMonthly(monthOf(now()),'parent')");assert.match(els.receiptContent.innerHTML,/44.00 TC/);assert.match(els.receiptContent.innerHTML,/5.00 TC/);
+assert.equal(run("accounts.reduce((s,a)=>s+balance(a.id),0)"),35000);
+assert.equal(run("model.entries.length"),4);
+let second=boot();assert.equal(second.run("model.entries.length"),4);assert.equal(second.run("balance('learner8')"),1550);
+second.run("tuition('exec','learner12',2)");assert.throws(()=>run("tuition('parent','learner8',1)"),/Cannot save/);
+assert.equal(boot().run("model.entries.length"),5);
+console.log('PASS: balances, tuition, receipt + mock email, top-ups and family gifts, spending limit, frozen-card rejection, library, insufficient funds, restricted transfers, monthly totals, reload persistence, stale-tab write rejection, cent precision.');
+for(const tab of ['Overview','Payments','Family transfers','Cards','Library','Receipts']){second.run("tab="+JSON.stringify(tab)+"; render()");assert.ok(second.els.view.innerHTML.length>50);}
+console.log('PASS: all six views render with mocked DOM.');
