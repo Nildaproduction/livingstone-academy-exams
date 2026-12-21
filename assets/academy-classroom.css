@@ -70,3 +70,19 @@ html.lac-room-open,html.lac-room-open body{overflow:hidden}
  .lac-v2 .lac-board-tools strong{font-size:10px}
  .lac-v2.lac-tools-open:not(.lac-focus):has(.lac-has-presentation) .lac-grid{grid-template-rows:minmax(280px,2fr) minmax(90px,1fr)}
 }
+
+
+/* Embedded Excalidraw workspace; camera tiles remain independent. */
+.lac-v2 .lac-board-workspace.lac-smart-active{grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
+.lac-v2 .lac-smartboard-host{position:relative;height:100%;min-height:0;min-width:0;overflow:hidden;border-radius:8px;background:#fff;isolation:isolate}
+.lac-v2 .lac-smartboard-host .excalidraw{height:100%;width:100%;color:#222;--color-primary:#886615;--color-primary-darker:#775613;--color-primary-darkest:#684c10;--color-primary-light:#f4e9c9}
+.lac-v2 .lac-smartboard-host .excalidraw button{margin:0}
+.lac-v2 .lac-smartboard-host .excalidraw input,.lac-v2 .lac-smartboard-host .excalidraw textarea{color:inherit}
+.lac-v2 [data-room-node="smart-status"]{color:#bbcede;font-size:10px;line-height:1.3;overflow-wrap:anywhere}
+.lac-v2 .lac-smartboard-host[hidden],.lac-v2 [data-room-node="smart-status"][hidden],.lac-v2 [data-room-node="legacy-controls"][hidden],.lac-v2 [data-room-node="legacy-canvas"][hidden],.lac-v2 [data-room-node="board-status"][hidden]{display:none!important}
+@media (max-width:949px){.lac-v2 .lac-smart-active .lac-board-tools{gap:2px}.lac-v2 .lac-smart-active .lac-board-actions{gap:2px}.lac-v2 .lac-smart-active .lac-board-actions button{min-height:25px}}
+/* The portal's general card styles must not decorate Excalidraw's tool groups. */
+.lac-v2 .lac-smartboard-host .excalidraw section,.lac-v2 .lac-smartboard-host .excalidraw article{background:transparent;border:0;border-radius:0;padding:0;margin:0;backdrop-filter:none;animation:none}
+.lac-v2 .lac-smartboard-host .excalidraw label{margin:0}
+.lac-v2 .lac-smartboard-host .excalidraw header{padding:0;margin:0;border:0}
+.lac-v2 .lac-smartboard-host .excalidraw button{min-height:0}
