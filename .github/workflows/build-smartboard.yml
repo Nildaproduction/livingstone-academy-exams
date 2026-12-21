@@ -1,0 +1,31 @@
+name: Build Academy SmartBoard
+on:
+  push:
+    branches: [academy-smartboard-20261221]
+    paths:
+      - 'smartboard-sdk/**'
+      - '.github/workflows/build-smartboard.yml'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install pinned SDK and build
+        working-directory: smartboard-sdk
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node build.mjs
+          test -s ../assets/smartboard-v1/entry.js
+          test -s ../assets/smartboard-v1/entry.css
+      - name: Commit built static SDK to feature branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f assets/smartboard-v1
+          if ! git diff --cached --quiet; then
+            git commit -m "Build pinned Academy SmartBoard SDK"
+            git push origin HEAD:academy-smartboard-20261221
+          fi
