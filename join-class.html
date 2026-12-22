@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow">
+<title>Livingstone Academy · Join your class</title><link rel="icon" href="assets/livingstone-monogram.png">
+<style>
+:root{color-scheme:dark;--navy:#102539;--panel:#1b3247;--gold:#d0ad54;--ink:#f8f3e8;--muted:#c1d0db}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at top right,#294b62,#102539 62%);color:var(--ink);font:16px/1.55 system-ui,sans-serif}main{width:min(100%,560px);background:var(--panel);border:1px solid #ad92565e;border-radius:24px;padding:clamp(22px,5vw,38px);box-shadow:0 24px 65px #0004}header{text-align:center}img{width:86px;height:86px;object-fit:contain;animation:emblem 4s ease-in-out infinite}h1{font:700 clamp(25px,5vw,34px) Georgia,serif;margin:12px 0 4px}h2{font-size:22px;margin:24px 0 4px}.motto{color:var(--gold);font-size:13px;letter-spacing:.06em}p{color:var(--muted);margin:8px 0 18px}label{display:block;font-weight:650;margin:17px 0 6px}input{width:100%;min-height:48px;padding:11px 13px;border:1px solid #587187;border-radius:10px;background:#102539;color:var(--ink);font:inherit}input:focus-visible,button:focus-visible{outline:3px solid #e5c470;outline-offset:3px}button{width:100%;margin-top:24px;background:var(--gold);color:#102539;border:0;border-radius:12px;min-height:54px;font:700 17px system-ui;cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}small{display:block;color:var(--muted);margin-top:12px}#status{color:#f8d390;min-height:1.4em}footer{margin-top:20px;text-align:center;font-size:12px;color:var(--muted)}@keyframes emblem{50%{filter:drop-shadow(0 0 10px #d0ad5470)}}@media(prefers-reduced-motion:reduce){img{animation:none}}[hidden]{display:none!important}
+</style></head><body>
+<main>
+<header><img src="assets/livingstone-monogram.png" alt="Livingstone Academy emblem"><h1>Livingstone Academy</h1><div class="motto">Learn · Grow · Achieve</div></header>
+<h2>Ready for English?</h2><p>Answer three short questions in English, then join your Google Meet lesson.</p>
+<form id="warmup" autocomplete="off" hidden>
+<label for="name">1. What is your name?</label><input id="name" required maxlength="120" placeholder="My name is…" autocomplete="off">
+<label for="day">2. What day is it today?</label><input id="day" required maxlength="120" placeholder="Today is…" autocomplete="off">
+<label for="origin">3. Where are you from?</label><input id="origin" required maxlength="120" placeholder="I am from…" autocomplete="off">
+<button type="submit">Rejoindre le cours · Join Google Meet</button>
+<small>Vos réponses ne sont pas enregistrées ni envoyées. Aucun mot de passe du portail n’est demandé.</small>
+</form>
+<p id="status" role="status" aria-live="polite"></p><noscript><p>JavaScript is required for this warm-up. Please ask your teacher for your meeting link if it is disabled.</p></noscript>
+<footer>Livingstone Academy · Digital Campus</footer>
+</main>
+<script>
+'use strict';
+const code=location.hash.slice(1).toLowerCase();
+const form=document.getElementById('warmup'),status=document.getElementById('status');
+const valid=/^[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(code);
+if(!valid){status.textContent='Lien de cours invalide ou manquant. Contactez votre professeur.';}
+else{form.hidden=false;form.addEventListener('submit',e=>{e.preventDefault();const fields=Array.from(form.querySelectorAll('input'));const missing=fields.find(f=>!f.value.trim());if(missing){status.textContent='Please answer all three questions.';missing.focus();return;}status.textContent='Opening Google Meet…';form.querySelector('button').disabled=true;form.reset();location.replace('https://meet.google.com/'+code);});}
+</script></body></html>
