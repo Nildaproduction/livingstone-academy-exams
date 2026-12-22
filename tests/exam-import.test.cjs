@@ -1,0 +1,15 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const fs=require('node:fs');
+const path=require('node:path');
+const src=fs.readFileSync(path.join(__dirname,'../assets/portal-v4.js'),'utf8');
+const code=src.slice(src.indexOf('function laParseExamDraft(raw)'),src.indexOf('async function laImportExamDraft()'));
+const parser=vm.runInNewContext(code+';laParseExamDraft;');
+const one={topic:'Numbers',prompt:'What comes after two?',expected:'three',marks:1,options:['one','three','four'],audio:null,passage:null};
+const valid={title:'Demo',kind:'CAT',level:'A1',duration:25,questions:[one]};
+test('parses valid editable exam, drops any external identifiers and schedule',()=>{const p=parser(JSON.stringify({...valid,emails:['test@example.com'],opens_at:'2027-01-01',questions:[{...one,id:'private'}]}));assert.equal(p.questions.length,1);assert.equal(p.duration,25);assert.equal(p.questions[0].expected,'three');assert.equal(p.emails,undefined);assert.equal(p.opens_at,undefined);assert.equal(p.questions[0].id,undefined)});
+test('rejects invalid JSON, empty questions, over-limit counts and invalid answer',()=>{for(const x of ['invalid',JSON.stringify({...valid,questions:[]}),JSON.stringify({...valid,questions:Array(51).fill(one)}),JSON.stringify({...valid,questions:[{...one,expected:'five'}]})])assert.throws(()=>parser(x))});
+test('rejects duplicate options, invalid marks, and oversized text',()=>{for(const a of [{...one,options:['three','three']},{...one,marks:NaN},{...one,marks:0.3},{...one,prompt:'x'.repeat(4001)}])assert.throws(()=>parser(JSON.stringify({...valid,questions:[a]})))});
+test('invalid metadata is not used to change the current draft schedule',()=>{const p=parser(JSON.stringify({...valid,kind:'invalid',level:'invalid',duration:999}));assert.equal(p.kind,null);assert.equal(p.level,null);assert.equal(p.duration,null)});
+test('student guide covers French and English sign-in, exams, and campus navigation',()=>{const mail=fs.readFileSync(path.join(__dirname,'../assets/communication-centre.js'),'utf8');const api=vm.runInNewContext(mail+';({laStudentGuideBlocks,laMailDefaults});');const guide=api.laStudentGuideBlocks('student@example.com');assert.equal(guide.length,6);assert.ok(JSON.stringify(guide).includes('Soumettre définitivement'));assert.ok(JSON.stringify(guide).includes('Academy Replay'));assert.ok(JSON.stringify(guide).includes('EN — 1. Access your account'));assert.ok(api.laMailDefaults('account_access',{name:'Test'},null).body.includes('guide élève bilingue'))});
