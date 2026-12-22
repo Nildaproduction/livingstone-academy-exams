@@ -86,3 +86,5 @@ html.lac-room-open,html.lac-room-open body{overflow:hidden}
 .lac-v2 .lac-smartboard-host .excalidraw label{margin:0}
 .lac-v2 .lac-smartboard-host .excalidraw header{padding:0;margin:0;border:0}
 .lac-v2 .lac-smartboard-host .excalidraw button{min-height:0}
+
+.lac-v2 .lac-status-bar .lac-backup-link{color:#f4d68c;font-weight:650;text-decoration:underline;text-underline-offset:3px;border:1px solid #c7a24770;border-radius:7px;padding:5px 9px}.lac-v2 .lac-health{font-variant-numeric:tabular-nums;font-weight:650}.lac-v2 .lac-health[data-state=connected]{color:#a9e5ce}.lac-v2 .lac-health[data-state=warning]{color:#f2cf76}.lac-v2 .lac-backup-form{width:100%;padding:10px 0}.lac-v2 .lac-backup-form input{box-sizing:border-box;width:100%;margin:5px 0;background:#0d2135;color:#fff;border:1px solid #5b758c;border-radius:8px;padding:9px}
