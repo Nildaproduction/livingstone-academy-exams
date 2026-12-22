@@ -7,6 +7,7 @@ async function boot(){
  if(role==='student'&&new URLSearchParams(location.search).get('apply')==='1'&&!laRecoveryPending&&!laLandingError){laAdmissionApplication();return;}
  let {data}=await db.auth.getSession();
  if(laLandingError){laLandingError=null;laRecoveryPending=false;history.replaceState(null,'',location.pathname);login('Ce lien de réinitialisation a expiré ou a déjà été utilisé. Demandez un nouveau lien.');return}
+ if(role==='student'&&!laRecoveryPending&&new URLSearchParams(location.search).get('reset')==='1'){history.replaceState(null,'',location.pathname);resetPassword();return}
  if(!data.session){laRecoveryPending=false;login();return}
  await run(async()=>{
  userProfile=await api('profile');
